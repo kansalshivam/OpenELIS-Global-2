@@ -285,6 +285,69 @@ public class ReflexRulesOnReflexedTestIntegrationTest extends BaseWebContextSens
                 addedTests(runReflexes(speciesResult)));
     }
 
+    @Test
+    public void aRulesNotesGoOnTheTestItAddsAndNotOnTheResultThatMadeItRun() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        ruleNotes(GAMETOCYTE, "Repeat the smear", "Refer to the malaria programme");
+        newOrder();
+        long species = analysis(SPECIES, null);
+
+        assertEquals(List.of(GAMETOCYTE), addedTests(runReflexes(result(species, SPECIES, PF))));
+
+        assertEquals(List.of("E: Refer to the malaria programme", "I: Repeat the smear"), ruleNotesOn(GAMETOCYTE));
+        assertEquals(List.of(), ruleNotesOn(SPECIES));
+    }
+
+    @Test
+    public void savingTheResultAgainDoesNotAddTheRulesNotesAgain() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        ruleNotes(GAMETOCYTE, "Repeat the smear", "Refer to the malaria programme");
+        newOrder();
+        long result = result(analysis(SPECIES, null), SPECIES, PF);
+        runReflexes(result);
+        runReflexes(result);
+
+        assertEquals(List.of("E: Refer to the malaria programme", "I: Repeat the smear"), ruleNotesOn(GAMETOCYTE));
+        assertEquals(List.of(), ruleNotesOn(SPECIES));
+    }
+
+    @Test
+    public void aRuleWithoutNotesAddsNone() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        ruleNotes(GAMETOCYTE, null, " ");
+        newOrder();
+        runReflexes(result(analysis(SPECIES, null), SPECIES, PF));
+
+        assertEquals(List.of(), ruleNotesOn(GAMETOCYTE));
+        assertEquals(List.of(), ruleNotesOn(SPECIES));
+    }
+
+    @Test
+    public void aTestAlreadyOnTheOrderIsAddedAgainWithTheRulesNotes() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        ruleNotes(GAMETOCYTE, "Repeat the smear", "Refer to the malaria programme");
+        newOrder();
+        analysis(GAMETOCYTE, null);
+
+        assertEquals(List.of(GAMETOCYTE), addedTests(runReflexes(result(analysis(SPECIES, null), SPECIES, PF))));
+
+        assertEquals(List.of("E: Refer to the malaria programme", "I: Repeat the smear"), ruleNotesOn(GAMETOCYTE));
+        assertEquals(List.of(), ruleNotesOn(SPECIES));
+    }
+
+    private void ruleNotes(long added, String internal, String external) {
+        jdbc.update("UPDATE clinlims.test_reflex SET internal_note = ?, external_note = ? WHERE add_test_id = ?",
+                internal, external, added);
+    }
+
+    /** The rule's own notes on the analyses of a test, as type and text. */
+    private List<String> ruleNotesOn(long test) {
+        return jdbc.queryForList("SELECT n.note_type || ': ' || n.text FROM clinlims.note n JOIN clinlims.analysis a"
+                + " ON a.id = n.reference_id JOIN clinlims.reference_tables t ON t.id = n.reference_table"
+                + " WHERE t.name = 'ANALYSIS' AND a.test_id = ? AND n.subject LIKE 'Reflex Rule %'"
+                + " ORDER BY n.note_type, n.text", String.class, test);
+    }
+
     /** Runs the reflexes of one save, each result with the sample it belongs to. */
     private List<Long> runReflexes(long... resultIds) {
         return inTransaction(() -> {

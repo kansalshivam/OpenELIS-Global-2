@@ -185,11 +185,27 @@ export const getActionTypes = (intl) => [
 ];
 
 const TIME_FILTERS = [
-  { id: "last24", label: "Last 24 Hours", hours: 24 },
-  { id: "last7", label: "Last 7 Days", hours: 24 * 7 },
-  { id: "last14", label: "Last 14 Days", hours: 24 * 14 },
-  { id: "current_month", label: "Current Month", hours: null },
-  { id: "all", label: "All", hours: null },
+  {
+    id: "last24",
+    labelId: "reportQueue.filter.window.24h",
+    hours: 24,
+  },
+  {
+    id: "last7",
+    labelId: "reports.tat.preset.7days",
+    hours: 24 * 7,
+  },
+  {
+    id: "last14",
+    labelId: "coldStorage.correctiveAction.filter.last14Days",
+    hours: 24 * 14,
+  },
+  {
+    id: "current_month",
+    labelId: "coldStorage.correctiveAction.filter.currentMonth",
+    hours: null,
+  },
+  { id: "all", labelId: "label.all", hours: null },
 ];
 
 function statusTag(status, isEdited = false) {
@@ -429,7 +445,9 @@ export default function CorrectiveActions() {
             item.name ||
             item.unitName ||
             device.displayName ||
-            "Unnamed Device";
+            intl.formatMessage({
+              id: "coldStorage.correctiveAction.unnamedDevice",
+            });
 
           return {
             id: freezerId,
@@ -499,9 +517,20 @@ export default function CorrectiveActions() {
       rawId: action.id,
       status: action.status || "PENDING",
       isEdited: action.isEdited || false,
-      device: action.freezerName || `Device ${action.freezerId || "Unknown"}`,
+      device:
+        action.freezerName ||
+        intl.formatMessage(
+          { id: "coldStorage.correctiveAction.deviceFallback" },
+          {
+            id:
+              action.freezerId ||
+              intl.formatMessage({ id: "coldStorage.status.unknown" }),
+          },
+        ),
       summary: action.description || "",
-      performedBy: action.createdByName || "Unknown",
+      performedBy:
+        action.createdByName ||
+        intl.formatMessage({ id: "coldStorage.status.unknown" }),
       created: formatDate(createdDate),
       updated: updatedByText,
       freezerId: action.freezerId,
@@ -516,6 +545,32 @@ export default function CorrectiveActions() {
 
   const columns = useMemo(() => getColumns(intl), [intl]);
   const actionTypes = useMemo(() => getActionTypes(intl), [intl]);
+  const statusOptions = [
+    {
+      id: "PENDING",
+      label: intl.formatMessage({
+        id: "coldStorage.correctiveAction.status.pending",
+      }),
+    },
+    {
+      id: "IN_PROGRESS",
+      label: intl.formatMessage({
+        id: "coldStorage.correctiveAction.status.inProgress",
+      }),
+    },
+    {
+      id: "COMPLETED",
+      label: intl.formatMessage({
+        id: "coldStorage.correctiveAction.status.completed",
+      }),
+    },
+    {
+      id: "CANCELLED",
+      label: intl.formatMessage({
+        id: "coldStorage.correctiveAction.status.cancelled",
+      }),
+    },
+  ];
 
   const performerOptions = users.map(
     (user) => user.value || user.displayName || user.id,
@@ -523,7 +578,9 @@ export default function CorrectiveActions() {
 
   const deviceOptions = devices.map((device) => ({
     id: device.id,
-    label: device.displayName || "Unnamed Device",
+    label:
+      device.displayName ||
+      intl.formatMessage({ id: "coldStorage.correctiveAction.unnamedDevice" }),
   }));
 
   const filteredActions = useMemo(() => {
@@ -572,7 +629,12 @@ export default function CorrectiveActions() {
 
   const handleViewAction = (action) => {
     setSelectedAction(action);
-    setEditStatus({ id: action.status, label: action.status });
+    setEditStatus(
+      statusOptions.find(({ id }) => id === action.status) || {
+        id: action.status,
+        label: action.status,
+      },
+    );
     setCompletionNotes(action.completionNotes || "");
     setIsViewModalOpen(true);
   };
@@ -869,7 +931,9 @@ export default function CorrectiveActions() {
   return (
     <div style={{ padding: "1rem 0" }}>
       {loading ? (
-        <div>Loading corrective actions...</div>
+        <div>
+          {intl.formatMessage({ id: "coldStorage.correctiveAction.loading" })}
+        </div>
       ) : (
         <DataTable rows={rows} headers={columns}>
           {({
@@ -881,23 +945,31 @@ export default function CorrectiveActions() {
             getTableContainerProps,
           }) => (
             <TableContainer
-              title="Corrective Actions"
-              description="Track maintenance and repair actions for cold storage devices"
+              title={intl.formatMessage({
+                id: "coldStorage.dashboard.tab.correctiveActions",
+              })}
+              description={intl.formatMessage({
+                id: "coldStorage.correctiveAction.subtitle",
+              })}
               {...getTableContainerProps()}
             >
               <TableToolbar>
                 <TableToolbarContent>
                   <TableToolbarSearch
-                    placeholder="Search by Action ID, Device, or Summary"
+                    placeholder={intl.formatMessage({
+                      id: "coldStorage.correctiveAction.search.placeholder",
+                    })}
                     onChange={handleSearch}
                     value={searchTerm}
                   />
                   <Dropdown
                     id="time-filter"
                     titleText=""
-                    label={timeFilter.label}
+                    label={intl.formatMessage({ id: timeFilter.labelId })}
                     items={TIME_FILTERS}
-                    itemToString={(item) => (item ? item.label : "")}
+                    itemToString={(item) =>
+                      item ? intl.formatMessage({ id: item.labelId }) : ""
+                    }
                     selectedItem={timeFilter}
                     onChange={({ selectedItem }) =>
                       setTimeFilter(selectedItem || TIME_FILTERS[0])
@@ -909,7 +981,9 @@ export default function CorrectiveActions() {
                     renderIcon={Add}
                     onClick={handleOpenAddModal}
                   >
-                    Add New Action
+                    {intl.formatMessage({
+                      id: "coldStorage.correctiveAction.addNew",
+                    })}
                   </Button>
                 </TableToolbarContent>
               </TableToolbar>
@@ -924,7 +998,9 @@ export default function CorrectiveActions() {
                         {header.header}
                       </TableHeader>
                     ))}
-                    <TableHeader>Actions</TableHeader>
+                    <TableHeader>
+                      {intl.formatMessage({ id: "coldStorage.actions" })}
+                    </TableHeader>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -938,7 +1014,9 @@ export default function CorrectiveActions() {
                           color: "var(--cds-text-secondary)",
                         }}
                       >
-                        No corrective actions found.
+                        {intl.formatMessage({
+                          id: "coldStorage.correctiveAction.empty",
+                        })}
                       </TableCell>
                     </TableRow>
                   )}
@@ -959,7 +1037,7 @@ export default function CorrectiveActions() {
                               size="sm"
                               onClick={() => handleViewAction(action)}
                             >
-                              View
+                              {intl.formatMessage({ id: "label.view" })}
                             </Button>
                             {isAdminUser &&
                               action &&
@@ -972,7 +1050,9 @@ export default function CorrectiveActions() {
                                   renderIcon={WarningAlt}
                                   onClick={() => handleOpenRetractModal(action)}
                                 >
-                                  Retract
+                                  {intl.formatMessage({
+                                    id: "coldStorage.correctiveAction.retract",
+                                  })}
                                 </Button>
                               )}
                           </div>
@@ -983,9 +1063,22 @@ export default function CorrectiveActions() {
                 </TableBody>
               </Table>
               <Pagination
-                backwardText="Previous page"
-                forwardText="Next page"
-                itemsPerPageText="Items per page:"
+                backwardText={intl.formatMessage({
+                  id: "pagination.previousPage",
+                })}
+                forwardText={intl.formatMessage({ id: "pagination.nextPage" })}
+                itemsPerPageText={intl.formatMessage({
+                  id: "pagination.itemsPerPage",
+                })}
+                itemRangeText={(min, max, total) =>
+                  intl.formatMessage(
+                    { id: "pagination.item-range" },
+                    { min, max, total },
+                  )
+                }
+                pageRangeText={(_current, total) =>
+                  intl.formatMessage({ id: "pagination.page-range" }, { total })
+                }
                 page={currentPage}
                 pageSize={pageSize}
                 pageSizes={[5, 10, 20, 30, 40, 50]}
@@ -1004,9 +1097,13 @@ export default function CorrectiveActions() {
         open={isAddModalOpen}
         onRequestClose={handleCloseAddModal}
         onRequestSubmit={handleSubmit}
-        modalHeading="Add Corrective Action"
-        primaryButtonText="Add Action"
-        secondaryButtonText="Cancel"
+        modalHeading={intl.formatMessage({
+          id: "coldStorage.correctiveAction.add.title",
+        })}
+        primaryButtonText={intl.formatMessage({
+          id: "rulebuilder.label.addAction",
+        })}
+        secondaryButtonText={intl.formatMessage({ id: "button.cancel" })}
         primaryButtonDisabled={!isValid || submitting}
         size="sm"
       >
@@ -1015,8 +1112,12 @@ export default function CorrectiveActions() {
             {devices.length === 0 && (
               <InlineNotification
                 kind="info"
-                title="No Devices Available"
-                subtitle="You need to create a device first before adding a corrective action."
+                title={intl.formatMessage({
+                  id: "coldStorage.correctiveAction.noDevices.title",
+                })}
+                subtitle={intl.formatMessage({
+                  id: "coldStorage.correctiveAction.noDevices.message",
+                })}
                 lowContrast
                 hideCloseButton
               />
@@ -1025,9 +1126,13 @@ export default function CorrectiveActions() {
             <div>
               <Dropdown
                 id="device-dropdown"
-                titleText="Device *"
+                titleText={`${intl.formatMessage({ id: "coldStorage.dashboard.column.device" })} *`}
                 label={
-                  form.device ? itemToString(form.device) : "Select device"
+                  form.device
+                    ? itemToString(form.device)
+                    : intl.formatMessage({
+                        id: "coldStorage.correctiveAction.selectDevice",
+                      })
                 }
                 items={deviceOptions}
                 itemToString={itemToString}
@@ -1047,8 +1152,12 @@ export default function CorrectiveActions() {
                     style={{ cursor: "pointer", fontSize: "0.875rem" }}
                   >
                     {devices.length === 0
-                      ? "Create a new device"
-                      : "Don't see your device? Create a new one"}
+                      ? intl.formatMessage({
+                          id: "coldStorage.correctiveAction.createDevice",
+                        })
+                      : intl.formatMessage({
+                          id: "coldStorage.correctiveAction.createDevice.prompt",
+                        })}
                   </Link>
                 </div>
               )}
@@ -1056,7 +1165,7 @@ export default function CorrectiveActions() {
 
             <Dropdown
               id="performed-by-dropdown"
-              titleText="Performed By *"
+              titleText={`${intl.formatMessage({ id: "coldStorage.correctiveAction.column.performedBy" })} *`}
               label={form.performedBy}
               items={performerOptions}
               selectedItem={form.performedBy}
@@ -1067,9 +1176,11 @@ export default function CorrectiveActions() {
 
             <Dropdown
               id="action-type-dropdown"
-              titleText="Action Type *"
+              titleText={`${intl.formatMessage({ id: "nonconform.corrective.actionType" })} *`}
               label={
-                form.actionType ? itemToString(form.actionType) : "Select type"
+                form.actionType
+                  ? itemToString(form.actionType)
+                  : intl.formatMessage({ id: "coldStorage.selectType" })
               }
               items={actionTypes}
               itemToString={itemToString}
@@ -1081,8 +1192,10 @@ export default function CorrectiveActions() {
 
             <TextArea
               id="action-summary"
-              labelText="Description *"
-              placeholder="Describe the corrective action taken, findings, and results..."
+              labelText={`${intl.formatMessage({ id: "coldStorage.description" })} *`}
+              placeholder={intl.formatMessage({
+                id: "coldStorage.correctiveAction.description.placeholder",
+              })}
               rows={4}
               value={form.summary}
               onChange={(e) =>
@@ -1101,17 +1214,21 @@ export default function CorrectiveActions() {
           setIsDeviceModalOpen(true);
         }}
         onRequestSubmit={handleRoomSubmit}
-        modalHeading="Add New Room"
-        primaryButtonText="Create Room"
-        secondaryButtonText="Cancel"
+        modalHeading={intl.formatMessage({ id: "coldStorage.room.addNew" })}
+        primaryButtonText={intl.formatMessage({
+          id: "coldStorage.room.create",
+        })}
+        secondaryButtonText={intl.formatMessage({ id: "button.cancel" })}
         size="sm"
         preventCloseOnClickOutside
       >
         <Stack gap={5}>
           <TextInput
             id="roomName"
-            labelText="Room Name *"
-            placeholder="Enter room name (e.g., Lab Storage Room A)"
+            labelText={`${intl.formatMessage({ id: "coldStorage.room.name" })} *`}
+            placeholder={intl.formatMessage({
+              id: "coldStorage.room.namePlaceholder",
+            })}
             value={roomFormData.name}
             onChange={(e) => handleRoomFormChange("name", e.target.value)}
             required
@@ -1119,8 +1236,12 @@ export default function CorrectiveActions() {
 
           <TextInput
             id="roomDescription"
-            labelText="Description"
-            placeholder="Enter room description (optional)"
+            labelText={intl.formatMessage({
+              id: "coldStorage.room.description",
+            })}
+            placeholder={intl.formatMessage({
+              id: "coldStorage.room.descriptionPlaceholder",
+            })}
             value={roomFormData.description}
             onChange={(e) =>
               handleRoomFormChange("description", e.target.value)
@@ -1129,7 +1250,7 @@ export default function CorrectiveActions() {
 
           <Toggle
             id="roomActive"
-            labelText="Active"
+            labelText={intl.formatMessage({ id: "label.active" })}
             toggled={roomFormData.active}
             onToggle={(checked) => handleRoomFormChange("active", checked)}
           />
@@ -1152,9 +1273,16 @@ export default function CorrectiveActions() {
         open={isViewModalOpen}
         onRequestClose={handleCloseViewModal}
         onRequestSubmit={handleUpdateStatus}
-        modalHeading={`Corrective Action ${selectedAction?.id || ""}`}
-        primaryButtonText="Update Status"
-        secondaryButtonText="Close"
+        modalHeading={intl
+          .formatMessage(
+            { id: "coldStorage.correctiveAction.view.title" },
+            { id: selectedAction?.id || "" },
+          )
+          .trim()}
+        primaryButtonText={intl.formatMessage({
+          id: "coldStorage.correctiveAction.updateStatus",
+        })}
+        secondaryButtonText={intl.formatMessage({ id: "label.button.close" })}
         primaryButtonDisabled={
           !editStatus || submitting || !userSessionDetails?.userId
         }
@@ -1163,27 +1291,64 @@ export default function CorrectiveActions() {
         {selectedAction && (
           <Stack gap={5}>
             <div>
-              <strong>Device:</strong> {selectedAction.device}
+              <strong>
+                {intl.formatMessage({
+                  id: "coldStorage.dashboard.column.device",
+                })}
+                :
+              </strong>{" "}
+              {selectedAction.device}
             </div>
             <div>
-              <strong>Action Type:</strong>{" "}
+              <strong>
+                {intl.formatMessage({
+                  id: "nonconform.corrective.actionType",
+                })}
+                :
+              </strong>{" "}
               {actionTypes.find((t) => t.id === selectedAction.actionType)
                 ?.label || selectedAction.actionType}
             </div>
             <div>
-              <strong>Summary:</strong> {selectedAction.summary}
+              <strong>
+                {intl.formatMessage({ id: "freezer.alert.detail.summary" })}:
+              </strong>{" "}
+              {selectedAction.summary}
             </div>
             <div>
-              <strong>Performed By:</strong> {selectedAction.performedBy}
+              <strong>
+                {intl.formatMessage({
+                  id: "coldStorage.correctiveAction.column.performedBy",
+                })}
+                :
+              </strong>{" "}
+              {selectedAction.performedBy}
             </div>
             <div>
-              <strong>Created:</strong> {selectedAction.created}
+              <strong>
+                {intl.formatMessage({
+                  id: "coldStorage.correctiveAction.column.created",
+                })}
+                :
+              </strong>{" "}
+              {selectedAction.created}
             </div>
             <div>
-              <strong>Last Updated:</strong> {selectedAction.updated}
+              <strong>
+                {intl.formatMessage({
+                  id: "order.lastUpdated",
+                })}
+                :
+              </strong>{" "}
+              {selectedAction.updated}
             </div>
             <div>
-              <strong>Current Status:</strong>{" "}
+              <strong>
+                {intl.formatMessage({
+                  id: "referral.expand.detail.currentStatus",
+                })}
+                :
+              </strong>{" "}
               {statusTag(selectedAction.status, selectedAction.isEdited)}
             </div>
 
@@ -1193,14 +1358,17 @@ export default function CorrectiveActions() {
                 <>
                   <Dropdown
                     id="status-dropdown"
-                    titleText="Update Status"
-                    label={editStatus ? editStatus.label : "Select status"}
-                    items={[
-                      { id: "PENDING", label: "Pending" },
-                      { id: "IN_PROGRESS", label: "In Progress" },
-                      { id: "COMPLETED", label: "Completed" },
-                      { id: "CANCELLED", label: "Cancelled" },
-                    ]}
+                    titleText={intl.formatMessage({
+                      id: "coldStorage.correctiveAction.updateStatus",
+                    })}
+                    label={
+                      editStatus
+                        ? editStatus.label
+                        : intl.formatMessage({
+                            id: "label.button.select.status",
+                          })
+                    }
+                    items={statusOptions}
                     itemToString={(item) => (item ? item.label : "")}
                     selectedItem={editStatus}
                     onChange={({ selectedItem }) => setEditStatus(selectedItem)}
@@ -1209,8 +1377,10 @@ export default function CorrectiveActions() {
                   {editStatus?.id === "COMPLETED" && (
                     <TextArea
                       id="completion-notes"
-                      labelText="Completion Notes *"
-                      placeholder="Describe what was done to complete this action..."
+                      labelText={`${intl.formatMessage({ id: "coldStorage.correctiveAction.completionNotes" })} *`}
+                      placeholder={intl.formatMessage({
+                        id: "coldStorage.correctiveAction.completionNotes.placeholder",
+                      })}
                       rows={4}
                       value={completionNotes}
                       onChange={(e) => setCompletionNotes(e.target.value)}
@@ -1222,7 +1392,12 @@ export default function CorrectiveActions() {
 
             {selectedAction.completionNotes && (
               <div>
-                <strong>Completion Notes:</strong>
+                <strong>
+                  {intl.formatMessage({
+                    id: "coldStorage.correctiveAction.completionNotes",
+                  })}
+                  :
+                </strong>
                 <div style={{ whiteSpace: "pre-wrap", marginTop: "0.5rem" }}>
                   {selectedAction.completionNotes}
                 </div>
@@ -1231,7 +1406,12 @@ export default function CorrectiveActions() {
 
             {selectedAction.retractionReason && (
               <div>
-                <strong>Retraction Reason:</strong>
+                <strong>
+                  {intl.formatMessage({
+                    id: "coldStorage.correctiveAction.retractionReason",
+                  })}
+                  :
+                </strong>
                 <div style={{ whiteSpace: "pre-wrap", marginTop: "0.5rem" }}>
                   {selectedAction.retractionReason}
                 </div>
@@ -1245,9 +1425,16 @@ export default function CorrectiveActions() {
         open={isRetractModalOpen}
         onRequestClose={handleCloseRetractModal}
         onRequestSubmit={handleRetractAction}
-        modalHeading={`Retract Corrective Action ${selectedAction?.id || ""}`}
-        primaryButtonText="Retract Action"
-        secondaryButtonText="Cancel"
+        modalHeading={intl
+          .formatMessage(
+            { id: "coldStorage.correctiveAction.retract.title" },
+            { id: selectedAction?.id || "" },
+          )
+          .trim()}
+        primaryButtonText={intl.formatMessage({
+          id: "coldStorage.correctiveAction.retract.submit",
+        })}
+        secondaryButtonText={intl.formatMessage({ id: "button.cancel" })}
         danger
         primaryButtonDisabled={
           !retractionReason.trim() || submitting || !userSessionDetails?.userId
@@ -1257,16 +1444,20 @@ export default function CorrectiveActions() {
         <Stack gap={5}>
           <InlineNotification
             kind="warning"
-            title="Warning"
-            subtitle="Retracting an action marks it as invalid. This action cannot be undone."
+            title={intl.formatMessage({ id: "label.warning" })}
+            subtitle={intl.formatMessage({
+              id: "coldStorage.correctiveAction.retract.warning",
+            })}
             lowContrast
             hideCloseButton
           />
 
           <TextArea
             id="retraction-reason"
-            labelText="Retraction Reason *"
-            placeholder="Provide a reason for retracting this action..."
+            labelText={`${intl.formatMessage({ id: "coldStorage.correctiveAction.retractionReason" })} *`}
+            placeholder={intl.formatMessage({
+              id: "coldStorage.correctiveAction.retractionReason.placeholder",
+            })}
             rows={4}
             value={retractionReason}
             onChange={(e) => setRetractionReason(e.target.value)}

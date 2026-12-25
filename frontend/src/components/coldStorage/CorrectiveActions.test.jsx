@@ -108,3 +108,79 @@ it("current month ends at the server clock even when the browser clock is wrong"
     clock.mockRestore();
   }
 });
+
+describe("CorrectiveActions in another language", () => {
+  // Every message is marked, so text without the mark never went through React Intl.
+  const marked = Object.fromEntries(
+    Object.entries(messages).map(([key, text]) => [key, `~${text}`]),
+  );
+
+  // Carbon's own defaults, and values that are the same in every language.
+  const notOurs =
+    /^(Close|Filter table|Focus sentinel|On|Open menu|Page of 1 page|danger|warning icon|Modbus (TCP|RTU)|CA-007|\d.*(AM|PM)|192\.168\.1\.100 or modbus-simulator)$/;
+
+  const unmarkedTexts = () => {
+    const walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+    );
+    const texts = [];
+    while (walker.nextNode()) {
+      const text = walker.currentNode.textContent.trim();
+      if (
+        /[A-Za-z]{2}/.test(text) &&
+        !walker.currentNode.parentElement.closest("style, script")
+      ) {
+        texts.push(text);
+      }
+    }
+    document
+      .querySelectorAll("[placeholder]")
+      .forEach(({ placeholder }) => texts.push(placeholder));
+    return texts.filter((text) => !text.includes("~") && !notOurs.test(text));
+  };
+
+  test("translates the table, the add form and the retract form", async () => {
+    fetchCorrectiveActions.mockResolvedValue([
+      {
+        id: 7,
+        actionType: "OTHER",
+        status: "PENDING",
+        createdAt: "2026-12-20T10:00:00Z",
+      },
+    ]);
+    render(
+      <IntlProvider locale="en" messages={marked}>
+        <UserSessionDetailsContext.Provider
+          value={{
+            userSessionDetails: {
+              roles: ["Global Administrator"],
+              userId: "1",
+            },
+          }}
+        >
+          <NotificationContext.Provider
+            value={{
+              notificationVisible: false,
+              setNotificationVisible: vi.fn(),
+              addNotification: vi.fn(),
+            }}
+          >
+            <CorrectiveActions />
+          </NotificationContext.Provider>
+        </UserSessionDetailsContext.Provider>
+      </IntlProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "~View" }));
+
+    expect(screen.getByText("~Add New Action")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "~Retracting an action marks it as invalid. This action cannot be undone.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("~Corrective Action CA-007")).toBeInTheDocument();
+    expect(unmarkedTexts()).toEqual([]);
+  });
+});

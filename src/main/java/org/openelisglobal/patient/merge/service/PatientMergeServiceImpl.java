@@ -194,10 +194,9 @@ public class PatientMergeServiceImpl implements PatientMergeService {
         // - Requires understanding Result/Analysis entity relationships
         summary.setTotalResults(countResultsForPatient(patient1.getId()) + countResultsForPatient(patient2.getId()));
 
-        // Total documents: Set to 0 for now. To implement:
-        // - Query patient_document or document_track table (if exists)
-        // - Requires understanding document storage model
-        summary.setTotalDocuments(0);
+        // Count the scanned ID documents of both patients
+        summary.setTotalDocuments(
+                (int) (countDocumentsForPatient(patient1.getId()) + countDocumentsForPatient(patient2.getId())));
 
         return summary;
     }
@@ -269,6 +268,14 @@ public class PatientMergeServiceImpl implements PatientMergeService {
                 .setParameter("patientId", Long.parseLong(patientId)).getSingleResult()).longValue();
     }
 
+    private long countDocumentsForPatient(String patientId) {
+        // patient_id_document stores the patient id as text, unlike the tables above
+        return ((Number) entityManager
+                .createNativeQuery(
+                        "SELECT COUNT(*) FROM patient_id_document WHERE patient_id = :patientId AND deleted = false")
+                .setParameter("patientId", patientId).getSingleResult()).longValue();
+    }
+
     @SuppressWarnings("unchecked")
     private List<PatientIdentity> getPatientIdentities(String patientId) {
         // Use native SQL to avoid type mismatch between String ID and numeric column
@@ -328,6 +335,7 @@ public class PatientMergeServiceImpl implements PatientMergeService {
         dataSummary.setActiveOrders((int) countOrdersForPatient(patient.getId()));
         dataSummary.setTotalResults(countResultsForPatient(patient.getId()));
         dataSummary.setTotalIdentifiers(identities.size());
+        dataSummary.setTotalDocuments((int) countDocumentsForPatient(patient.getId()));
         details.setDataSummary(dataSummary);
 
         return details;
@@ -500,6 +508,8 @@ public class PatientMergeServiceImpl implements PatientMergeService {
         summary.put("contacts_reassigned", consolidation.getContactsReassigned());
         summary.put("orders_reassigned", consolidation.getOrdersReassigned());
         summary.put("relations_reassigned", consolidation.getRelationsReassigned());
+        summary.put("documents_reassigned", consolidation.getDocumentsReassigned());
+        summary.put("photos_reassigned", consolidation.getPhotosReassigned());
         summary.put("total_records_reassigned", consolidation.getTotalReassigned());
 
         // Demographics merge count

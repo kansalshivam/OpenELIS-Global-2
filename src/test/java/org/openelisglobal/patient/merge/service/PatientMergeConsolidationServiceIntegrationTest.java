@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.After;
 import org.junit.Before;
@@ -12,6 +13,7 @@ import org.junit.Test;
 import org.openelisglobal.BaseWebContextSensitiveTest;
 import org.openelisglobal.observationhistory.service.ObservationHistoryService;
 import org.openelisglobal.patient.dao.PatientDAO;
+import org.openelisglobal.patient.service.PatientIdDocumentService;
 import org.openelisglobal.patient.valueholder.Patient;
 import org.openelisglobal.person.valueholder.Person;
 import org.openelisglobal.sample.valueholder.Sample;
@@ -45,6 +47,12 @@ public class PatientMergeConsolidationServiceIntegrationTest extends BaseWebCont
 
     @Autowired
     private ObservationHistoryService observationHistoryService;
+
+    @Autowired
+    private PatientIdDocumentService patientIdDocumentService;
+
+    @Autowired
+    private PatientMergeService patientMergeService;
 
     @Autowired
     private DataSource dataSource;
@@ -228,6 +236,82 @@ public class PatientMergeConsolidationServiceIntegrationTest extends BaseWebCont
     }
 
     /**
+     * The primary patient's page reads the ID documents by patient, so they have to
+     * follow the merge. A deleted document moves with the others but stays hidden.
+     */
+    @Test
+    public void consolidateClinicalData_ShouldReassignIdDocuments() {
+        insertIdDocument(MERGED_PATIENT_ID, "merged passport", false);
+        insertIdDocument(MERGED_PATIENT_ID, "merged deleted card", true);
+        insertIdDocument(PRIMARY_PATIENT_ID, "primary card", false);
+
+        PatientMergeConsolidationService.ConsolidationResult result = consolidationService
+                .consolidateClinicalData(PRIMARY_PATIENT_ID, MERGED_PATIENT_ID, SYS_USER_ID);
+
+        assertEquals("Should reassign 2 patient_id_document records", 2, result.getDocumentsReassigned());
+        assertEquals("The primary patient shows both documents that were not deleted", List.of("merged passport", "primary card"),
+                patientIdDocumentService.getDocumentsByPatientId(PRIMARY_PATIENT_ID).stream()
+                        .map(document -> document.getDescription()).sorted().collect(Collectors.toList()));
+        assertEquals("Nothing is left on the merged patient", Integer.valueOf(0),
+                jdbcTemplate.queryForObject("SELECT COUNT(*) FROM patient_id_document WHERE patient_id = ?",
+                        Integer.class, MERGED_PATIENT_ID));
+    }
+
+    @Test
+    public void consolidateClinicalData_ShouldMovePhotoWhenPrimaryHasNone() {
+        insertPhoto(MERGED_PATIENT_ID, "merged-photo");
+
+        PatientMergeConsolidationService.ConsolidationResult result = consolidationService
+                .consolidateClinicalData(PRIMARY_PATIENT_ID, MERGED_PATIENT_ID, SYS_USER_ID);
+
+        assertEquals("Should reassign 1 patient_photo record", 1, result.getPhotosReassigned());
+        assertEquals(List.of("merged-photo"), photosOf(PRIMARY_PATIENT_ID));
+        assertEquals(List.of(), photosOf(MERGED_PATIENT_ID));
+    }
+
+    @Test
+    public void consolidateClinicalData_ShouldKeepPrimaryPhotoWhenBothHaveOne() {
+        insertPhoto(PRIMARY_PATIENT_ID, "primary-photo");
+        insertPhoto(MERGED_PATIENT_ID, "merged-photo");
+
+        PatientMergeConsolidationService.ConsolidationResult result = consolidationService
+                .consolidateClinicalData(PRIMARY_PATIENT_ID, MERGED_PATIENT_ID, SYS_USER_ID);
+
+        assertEquals("Should not touch the photos", 0, result.getPhotosReassigned());
+        assertEquals(List.of("primary-photo"), photosOf(PRIMARY_PATIENT_ID));
+        assertEquals(List.of("merged-photo"), photosOf(MERGED_PATIENT_ID));
+    }
+
+    @Test
+    public void getMergeDetails_ShouldCountDocumentsThatAreNotDeleted() {
+        insertIdDocument(MERGED_PATIENT_ID, "merged passport", false);
+        insertIdDocument(MERGED_PATIENT_ID, "merged deleted card", true);
+
+        assertEquals(1, patientMergeService.getMergeDetails(MERGED_PATIENT_ID).getDataSummary().getTotalDocuments());
+    }
+
+    private void insertIdDocument(String patientId, String description, boolean deleted) {
+        jdbcTemplate.update(
+                "INSERT INTO patient_id_document (id, patient_id, document_data, thumbnail_data, document_type,"
+                        + " document_category, description, deleted, last_updated)"
+                        + " VALUES (nextval('clinlims.patient_id_document_seq'), ?, 'scan', 'scan', 'image/jpeg',"
+                        + " 'OTHER', ?, ?, now())",
+                patientId, description, deleted);
+    }
+
+    private List<String> photosOf(String patientId) {
+        return jdbcTemplate.queryForList("SELECT thumbnail_data FROM patient_photo WHERE patient_id = ?", String.class,
+                patientId);
+    }
+
+    private void insertPhoto(String patientId, String thumbnail) {
+        jdbcTemplate.update(
+                "INSERT INTO patient_photo (id, patient_id, photo_data, thumbnail_data, photo_type, last_updated)"
+                        + " VALUES (nextval('clinlims.patient_photo_seq'), ?, 'photo', ?, 'image/jpeg', now())",
+                patientId, thumbnail);
+    }
+
+    /**
      * FR-004 Test: Verify all clinical data is consolidated in a single operation.
      */
     @Test
@@ -376,6 +460,10 @@ public class PatientMergeConsolidationServiceIntegrationTest extends BaseWebCont
     private void cleanMergeTestData() {
         try {
             // Delete in reverse dependency order
+            jdbcTemplate.update("DELETE FROM patient_id_document WHERE patient_id IN (?, ?)", PRIMARY_PATIENT_ID,
+                    MERGED_PATIENT_ID);
+            jdbcTemplate.update("DELETE FROM patient_photo WHERE patient_id IN (?, ?)", PRIMARY_PATIENT_ID,
+                    MERGED_PATIENT_ID);
             jdbcTemplate.execute("DELETE FROM patient_relations WHERE id >= 9000");
             jdbcTemplate.execute("DELETE FROM electronic_order WHERE id >= 9000");
             jdbcTemplate.execute("DELETE FROM patient_contact WHERE id >= 9000");

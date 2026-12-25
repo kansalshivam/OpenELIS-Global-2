@@ -27,7 +27,7 @@ public class PatientMergeConsolidationService {
      * FR-004: Reassigns all clinical data from merged patient to primary patient.
      * Uses batch UPDATE statements for performance (FR-020). Updates FKs in:
      * sample_human, observation_history, patient_contact, electronic_order,
-     * patient_relations
+     * patient_relations, patient_id_document, patient_photo
      *
      * Note: Native SQL is used for bulk updates and is fully compliant with JPA's
      * 
@@ -77,6 +77,16 @@ public class PatientMergeConsolidationService {
         result.setRelationsReassigned(relationsUpdated);
         LogEvent.logInfo(this.getClass().getName(), "consolidateClinicalData", "Batch reassigned " + relationsUpdated
                 + " patient_relations records from patient " + mergedPatientId + " to " + primaryPatientId);
+
+        // 5. The scanned ID documents and the photo, so the primary patient's page
+        // shows them
+        int documentsUpdated = bulkUpdatePatientIdDocument(primaryPatientId, mergedPatientId);
+        result.setDocumentsReassigned(documentsUpdated);
+        int photosUpdated = movePhotoIfPrimaryHasNone(primaryPatientId, mergedPatientId);
+        result.setPhotosReassigned(photosUpdated);
+        LogEvent.logInfo(this.getClass().getName(), "consolidateClinicalData",
+                "Batch reassigned " + documentsUpdated + " patient_id_document and " + photosUpdated
+                        + " patient_photo records from patient " + mergedPatientId + " to " + primaryPatientId);
 
         return result;
     }
@@ -231,6 +241,29 @@ public class PatientMergeConsolidationService {
         return count1 + count2;
     }
 
+    /**
+     * FR-020: Bulk UPDATE for patient_id_document table. Single statement - no
+     * loading of the scans into memory. Deleted documents move too, so the history
+     * stays in one place.
+     */
+    private int bulkUpdatePatientIdDocument(String primaryPatientId, String mergedPatientId) {
+        String sql = "UPDATE patient_id_document SET patient_id = :primaryId WHERE patient_id = :mergedId";
+        return entityManager.createNativeQuery(sql).setParameter("primaryId", primaryPatientId)
+                .setParameter("mergedId", mergedPatientId).executeUpdate();
+    }
+
+    /**
+     * A patient can have only one photo (patient_photo.patient_id is unique), so
+     * the merged patient's photo moves only when the primary patient has none. As
+     * with demographics, the primary patient's own value is kept.
+     */
+    private int movePhotoIfPrimaryHasNone(String primaryPatientId, String mergedPatientId) {
+        String sql = "UPDATE patient_photo SET patient_id = :primaryId WHERE patient_id = :mergedId"
+                + " AND NOT EXISTS (SELECT 1 FROM patient_photo own WHERE own.patient_id = :primaryId)";
+        return entityManager.createNativeQuery(sql).setParameter("primaryId", primaryPatientId)
+                .setParameter("mergedId", mergedPatientId).executeUpdate();
+    }
+
     private boolean isEmpty(String value) {
         return value == null || value.trim().isEmpty();
     }
@@ -244,6 +277,8 @@ public class PatientMergeConsolidationService {
         private int contactsReassigned;
         private int ordersReassigned;
         private int relationsReassigned;
+        private int documentsReassigned;
+        private int photosReassigned;
 
         public int getSamplesReassigned() {
             return samplesReassigned;
@@ -285,9 +320,25 @@ public class PatientMergeConsolidationService {
             this.relationsReassigned = relationsReassigned;
         }
 
+        public int getDocumentsReassigned() {
+            return documentsReassigned;
+        }
+
+        public void setDocumentsReassigned(int documentsReassigned) {
+            this.documentsReassigned = documentsReassigned;
+        }
+
+        public int getPhotosReassigned() {
+            return photosReassigned;
+        }
+
+        public void setPhotosReassigned(int photosReassigned) {
+            this.photosReassigned = photosReassigned;
+        }
+
         public int getTotalReassigned() {
             return samplesReassigned + observationsReassigned + contactsReassigned + ordersReassigned
-                    + relationsReassigned;
+                    + relationsReassigned + documentsReassigned + photosReassigned;
         }
     }
 }

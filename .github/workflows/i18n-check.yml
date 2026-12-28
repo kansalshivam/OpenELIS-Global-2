@@ -5,6 +5,7 @@ on:
     paths:
       - "frontend/src/languages/**"
       - "scripts/ci/check-i18n-plurals.py"
+      - "scripts/ci/check-i18n-placeholders.py"
       - "scripts/ci/check-shipped-display-keys.py"
       - "volume/configuration/backend/nce-categories/**"
       - "volume/configuration/backend/nce-types/**"
@@ -38,6 +39,13 @@ jobs:
 
       - name: Check plural values Transifex can parse
         run: python3 scripts/ci/check-i18n-plurals.py frontend/src/languages/en.json
+
+      # Entries that are already broken on the base branch only warn, so this
+      # stops new ones without blocking a sync on old ones.
+      - name: Check translations use en.json's placeholders
+        run: |
+          git fetch --depth=1 origin "$GITHUB_BASE_REF"
+          python3 scripts/ci/check-i18n-placeholders.py --base FETCH_HEAD
 
       # OGC-1507: shipped NCE and dictionary values show through their display
       # keys, so every key a shipped configuration file names must be in en.json.

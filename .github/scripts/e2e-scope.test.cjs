@@ -21,6 +21,17 @@ test("documentation, git-only and agent-only paths are outside the E2E stack", (
   }
 });
 
+test("unit tests are outside the E2E stack", () => {
+  for (const path of [
+    "src/test/java/org/openelisglobal/fhir/PatientFacadeTest.java",
+    "frontend/src/components/reflexTests/ReflexRuleForm.toggleRule.test.jsx",
+    "frontend/src/components/utils/Utils.test.ts",
+    "frontend/src/components/eqa/MyCycles/__tests__/mockCycles.js",
+  ]) {
+    assert.equal(isOutsideE2E(path), true, path);
+  }
+});
+
 test("anything else reaches the E2E stack", () => {
   for (const path of [
     "pom.xml",
@@ -29,7 +40,14 @@ test("anything else reaches the E2E stack", () => {
     ".gitattributes",
     ".githooks-extra/run.sh",
     "src/main/java/Foo.java",
+    "src/test/resources/fixtures/core-demo-patient.sql",
+    "src/test/resources/load-test-fixtures.sh",
+    "module-test/src/main/java/Foo.java",
     "frontend/src/App.js",
+    "frontend/src/components/latest.jsx",
+    "frontend/playwright/tests/foundational/core/a.spec.ts",
+    "frontend/playwright/helpers/a.test.ts",
+    "frontend/cypress/e2e/login.cy.js",
     "tools/openelis-analyzer-bridge",
     ".github/workflows/e2e-playwright.yml",
     ".github/PULL_REQUEST_TEMPLATE.md.bak",
@@ -49,6 +67,11 @@ test("a pull request with only outside paths skips E2E", () => {
 
 test("one file that reaches the stack is enough to run E2E", () => {
   assert.equal(requiresE2E(files("README.md", "src/main/java/Foo.java")), true);
+});
+
+test("unit tests skip E2E only when nothing else changed", () => {
+  assert.equal(requiresE2E(files("src/test/java/FooTest.java", "docs/a.md")), false);
+  assert.equal(requiresE2E(files("src/test/java/FooTest.java", "src/main/java/Foo.java")), true);
 });
 
 test("a rename out of code still runs E2E", () => {

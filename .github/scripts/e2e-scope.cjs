@@ -20,7 +20,7 @@
 // request can change its own copy of `03 - E2E`, but not the default branch's
 // copy of this script.
 
-// Paths that no image build and no test reads: documentation, files only git
+// Paths that no image build and no E2E test reads: documentation, files only git
 // reads, and files only an agent tool reads.
 const OUTSIDE_PREFIXES = [
   "docs/",
@@ -35,6 +35,16 @@ const OUTSIDE_PREFIXES = [
 ];
 const OUTSIDE_FILES = [".gitignore"];
 
+// Unit and integration tests, which 01 - Backend and 02 - Frontend run. The
+// Dockerfile builds with -Dmaven.test.skip=true, and the frontend build bundles
+// only what the app imports. src/test/resources is not listed: the E2E jobs
+// load their fixtures from it.
+const UNIT_TESTS = [
+  /^src\/test\/java\//,
+  /^frontend\/src\/(?:.+\/)?__tests__\//,
+  /^frontend\/src\/.+\.test\.[jt]sx?$/,
+];
+
 // Pull requests listing more files than this are treated as needing E2E,
 // because the files API stops returning entries past 3000.
 const MAX_LISTED_FILES = 3000;
@@ -44,7 +54,10 @@ function isOutsideE2E(path) {
     return false;
   }
   return (
-    path.endsWith(".md") || OUTSIDE_FILES.includes(path) || OUTSIDE_PREFIXES.some((prefix) => path.startsWith(prefix))
+    path.endsWith(".md") ||
+    OUTSIDE_FILES.includes(path) ||
+    OUTSIDE_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+    UNIT_TESTS.some((pattern) => pattern.test(path))
   );
 }
 

@@ -36,6 +36,9 @@ import org.springframework.stereotype.Service;
 @Scope("prototype")
 public class TaskInterpreterImpl implements TaskInterpreter {
 
+    private static final String TASK_CODE_SYSTEM = "http://hl7.org/fhir/CodeSystem/task-code";
+    private static final String TASK_CODE_ABORT = "abort";
+
     @Autowired
     private FhirContext fhirContext;
     @Autowired
@@ -133,7 +136,9 @@ public class TaskInterpreterImpl implements TaskInterpreter {
     }
 
     private void extractOrderInformation(ServiceRequest serviceRequest) throws HL7Exception {
-        labOrderNumber = serviceRequest.getIdentifierFirstRep().getValue();
+        orderType = asksToCancel(task) ? OrderType.CANCEL : OrderType.REQUEST;
+        labOrderNumber = orderType == OrderType.CANCEL ? orderToCancel(task, serviceRequest)
+                : serviceRequest.getIdentifierFirstRep().getValue();
         if (serviceRequest.hasPriority()) {
             getOrderPriorityFromIncomingOrder(serviceRequest.getPriority());
         } else {
@@ -144,7 +149,21 @@ public class TaskInterpreterImpl implements TaskInterpreter {
         if (labOrderNumber != null && labOrderNumber.length() > 60) {
             labOrderNumber = labOrderNumber.substring(labOrderNumber.length() - 60);
         }
-        orderType = OrderType.REQUEST;
+    }
+
+    private static boolean asksToCancel(Task task) {
+        return task != null && task.getCode().hasCoding(TASK_CODE_SYSTEM, TASK_CODE_ABORT);
+    }
+
+    /**
+     * The number of the order a cancellation is about, never the number of the
+     * cancellation itself: the Task's focus, or else the order its request
+     * replaces.
+     */
+    private static String orderToCancel(Task task, ServiceRequest serviceRequest) {
+        String focus = task.getFocus().getIdentifier().getValue();
+        return GenericValidator.isBlankOrNull(focus) ? serviceRequest.getReplacesFirstRep().getIdentifier().getValue()
+                : focus;
     }
 
     private Test createTestFromFHIR(ServiceRequest serviceRequest) throws HL7Exception {

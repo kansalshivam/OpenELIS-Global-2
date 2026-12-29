@@ -206,6 +206,10 @@ public class TaskWorker {
         MessagePatient patient = interpreter.getMessagePatient();
         checkResult = existanceChecker.check(referringOrderNumber);
 
+        if (orderType == OrderType.CANCEL) {
+            return cancel(referringOrderNumber);
+        }
+
         if (interpretResults.get(0) == InterpreterResults.OK) {
 
             // OGC-1145 FR-8: a specimen-ambiguous order with no specimen coding
@@ -216,12 +220,7 @@ public class TaskWorker {
                     : ExternalOrderStatus.Entered;
             switch (checkResult) {
             case ORDER_FOUND_QUEUED:
-                if (orderType == OrderType.CANCEL) {
-                    LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
-                            "cancelling order: " + referringOrderNumber);
-                    cancelOrder(referringOrderNumber);
-                    return TaskResult.OK;
-                } else if (importedFromThisTask(referringOrderNumber)) {
+                if (importedFromThisTask(referringOrderNumber)) {
                     LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
                             "order " + referringOrderNumber + " was already imported from this Task");
                     return TaskResult.OK;
@@ -234,36 +233,21 @@ public class TaskWorker {
             case ORDER_FOUND_INPROGRESS:
                 LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
                         "order: " + referringOrderNumber + " is duplicate or already in progress");
-                if (orderType == OrderType.CANCEL) {
-                    return TaskResult.NON_CANCELABLE_ORDER;
-                }
                 if (importedFromThisTask(referringOrderNumber)) {
                     return TaskResult.OK;
                 }
                 rejectionReason = duplicateReason(referringOrderNumber, checkResult);
                 return TaskResult.DUPLICATE_ORDER;
             case NOT_FOUND:
-                if (orderType == OrderType.CANCEL) {
-                    LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
-                            "cant cancel order not found");
-                    return TaskResult.NON_CANCELABLE_ORDER;
-                } else {
-                    LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
-                            "no order found, entering order: " + referringOrderNumber);
-                    insertNewOrder(referringOrderNumber, message, patient, priority, entryStatus);
-                    return TaskResult.OK;
-                }
+                LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
+                        "no order found, entering order: " + referringOrderNumber);
+                insertNewOrder(referringOrderNumber, message, patient, priority, entryStatus);
+                return TaskResult.OK;
             case ORDER_FOUND_CANCELED:
-                if (orderType == OrderType.CANCEL) {
-                    LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
-                            "can't cancel already cancelled order: " + referringOrderNumber);
-                    return TaskResult.NON_CANCELABLE_ORDER;
-                } else {
-                    LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
-                            "order found cancelled, entering order: " + referringOrderNumber);
-                    insertNewOrder(referringOrderNumber, message, patient, priority, entryStatus);
-                    return TaskResult.OK;
-                }
+                LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
+                        "order found cancelled, entering order: " + referringOrderNumber);
+                insertNewOrder(referringOrderNumber, message, patient, priority, entryStatus);
+                return TaskResult.OK;
             default:
                 LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
                         "undetermined issue in correctly interpreted request: " + interpretResults.get(0).toString()
@@ -275,12 +259,7 @@ public class TaskWorker {
 
         } else if (interpretResults.get(0) == InterpreterResults.UNSUPPORTED_TESTS
                 && checkResult == CheckResult.ORDER_FOUND_QUEUED) {
-            if (orderType == OrderType.CANCEL) {
-                LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
-                        "cancelling order: " + referringOrderNumber + " despite wrong test specified");
-                cancelOrder(referringOrderNumber);
-                return TaskResult.OK;
-            } else if (importedFromThisTask(referringOrderNumber)) {
+            if (importedFromThisTask(referringOrderNumber)) {
                 LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
                         "order " + referringOrderNumber + " was already refused from this Task");
                 rejectionReason = nonConformingReason();
@@ -291,14 +270,12 @@ public class TaskWorker {
                 rejectionReason = duplicateReason(referringOrderNumber, checkResult);
                 return TaskResult.DUPLICATE_ORDER;
             }
-        } else if (orderType != OrderType.CANCEL && checkResult == CheckResult.ORDER_FOUND_QUEUED
-                && importedFromThisTask(referringOrderNumber)) {
+        } else if (checkResult == CheckResult.ORDER_FOUND_QUEUED && importedFromThisTask(referringOrderNumber)) {
             LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
                     "order " + referringOrderNumber + " was already refused from this Task");
             rejectionReason = nonConformingReason();
             return TaskResult.MESSAGE_ERROR;
-        } else if (orderType != OrderType.CANCEL && (checkResult == CheckResult.ORDER_FOUND_QUEUED
-                || checkResult == CheckResult.ORDER_FOUND_INPROGRESS)) {
+        } else if (checkResult == CheckResult.ORDER_FOUND_QUEUED || checkResult == CheckResult.ORDER_FOUND_INPROGRESS) {
             LogEvent.logDebug(this.getClass().getSimpleName(), "handleOrderRequest",
                     "duplicate order (" + checkResult + ", " + interpretResults.get(0) + "): " + referringOrderNumber);
             rejectionReason = duplicateReason(referringOrderNumber, checkResult);
@@ -323,6 +300,29 @@ public class TaskWorker {
                     + interpretResults.get(0).toString() + " for: " + referringOrderNumber + " " + orderType + " ");
             insertNewOrder(referringOrderNumber, message, patient, priority, ExternalOrderStatus.NonConforming);
             return TaskResult.MESSAGE_ERROR;
+        }
+    }
+
+    /**
+     * Cancels an order the lab has not started on. An order that is canceled
+     * already is accepted, since a Task the lab could not acknowledge is polled
+     * again.
+     */
+    private TaskResult cancel(String orderNumber) {
+        switch (checkResult) {
+        case ORDER_FOUND_QUEUED:
+            cancelOrder(orderNumber);
+            return TaskResult.OK;
+        case ORDER_FOUND_CANCELED:
+            return TaskResult.OK;
+        case ORDER_FOUND_INPROGRESS:
+            rejectionReason = "The order was not canceled: the lab has already started on order " + orderNumber;
+            return TaskResult.NON_CANCELABLE_ORDER;
+        default:
+            rejectionReason = GenericValidator.isBlankOrNull(orderNumber)
+                    ? "Nothing was canceled: the request does not name the order"
+                    : "Nothing was canceled: the lab has no order " + orderNumber;
+            return TaskResult.NON_CANCELABLE_ORDER;
         }
     }
 

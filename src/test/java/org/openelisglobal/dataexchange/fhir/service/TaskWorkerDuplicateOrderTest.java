@@ -54,6 +54,7 @@ public class TaskWorkerDuplicateOrderTest extends BaseWebContextSensitiveTest {
     private static final String ACTIVE_LOINC = "94500-6";
     private static final String UNSUPPORTED_LOINC = "99999-9";
     private static final int SEEDED_TEST_ID = 990001;
+    private static final String CANCELLATION_NUMBER = "EMR-5850-STOP";
 
     @Autowired
     private DBOrderExistanceChecker existanceChecker;
@@ -412,6 +413,71 @@ public class TaskWorkerDuplicateOrderTest extends BaseWebContextSensitiveTest {
         assertEquals(1, rowCount(orderNumber));
         assertDuplicateWithReason(orderNumber);
         assertEquals(statusService.getStatusID(ExternalOrderStatus.Realized), latestOrder(orderNumber).getStatusId());
+    }
+
+    /**
+     * The Task Lab on FHIR would send when a doctor stops an order: its request has
+     * a number of its own and replaces the first order (#5850).
+     */
+    private TaskResult runCancellation(String orderToCancel, boolean inFocus, Patient patient) {
+        Task task = newTask();
+        task.setCode(
+                new CodeableConcept().addCoding(new Coding("http://hl7.org/fhir/CodeSystem/task-code", "abort", null)));
+        ServiceRequest request = serviceRequest(CANCELLATION_NUMBER, ACTIVE_LOINC);
+        Reference order = new Reference().setIdentifier(new Identifier().setValue(orderToCancel));
+        if (inFocus) {
+            task.setFocus(order);
+        } else {
+            request.addReplaces(order);
+        }
+        return runWorker(task, null, request, patient);
+    }
+
+    @Test
+    public void aCancellationCancelsTheOrderItNamesAndQueuesNothing() {
+        for (boolean inFocus : new boolean[] { true, false }) {
+            String orderNumber = "EMR-5850-QUEUED-" + inFocus;
+            assertEquals(TaskResult.OK, runWorker(serviceRequest(orderNumber, ACTIVE_LOINC), completePatient()));
+
+            assertEquals(TaskResult.OK, runCancellation(orderNumber, inFocus, completePatient()));
+
+            assertEquals(1, rowCount(orderNumber));
+            assertEquals(statusService.getStatusID(ExternalOrderStatus.Cancelled),
+                    latestOrder(orderNumber).getStatusId());
+            assertEquals("the cancellation is not an order", 0, rowCount(CANCELLATION_NUMBER));
+        }
+    }
+
+    @Test
+    public void aCancellationSentAgainIsAcceptedAgain() {
+        String orderNumber = "EMR-5850-TWICE";
+        runWorker(serviceRequest(orderNumber, ACTIVE_LOINC), completePatient());
+        runCancellation(orderNumber, true, completePatient());
+
+        assertEquals(TaskResult.OK, runCancellation(orderNumber, true, completePatient()));
+        assertEquals(1, rowCount(orderNumber));
+    }
+
+    @Test
+    public void aCancellationOfAStartedOrderIsRefusedWithTheReason() {
+        String orderNumber = "EMR-5850-STARTED";
+        insertExistingOrder(orderNumber, ExternalOrderStatus.Realized);
+
+        assertEquals(TaskResult.NON_CANCELABLE_ORDER, runCancellation(orderNumber, true, completePatient()));
+
+        assertDuplicateWithReason(orderNumber);
+        assertEquals(statusService.getStatusID(ExternalOrderStatus.Realized), latestOrder(orderNumber).getStatusId());
+        assertEquals(0, rowCount(CANCELLATION_NUMBER));
+    }
+
+    @Test
+    public void aCancellationOfAnUnknownOrderQueuesNothing() {
+        assertEquals(TaskResult.NON_CANCELABLE_ORDER,
+                runCancellation("EMR-5850-UNKNOWN", true, patientMissingGender()));
+
+        assertDuplicateWithReason("EMR-5850-UNKNOWN");
+        assertEquals(0, rowCount("EMR-5850-UNKNOWN"));
+        assertEquals(0, rowCount(CANCELLATION_NUMBER));
     }
 
     private static class InterpretErrorStub implements TaskInterpreter {

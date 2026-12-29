@@ -15,6 +15,7 @@ import java.sql.Date;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.After;
@@ -27,6 +28,8 @@ import org.openelisglobal.IsolatedDatabase;
 import org.openelisglobal.common.action.IActionConstants;
 import org.openelisglobal.common.services.IStatusService;
 import org.openelisglobal.common.services.StatusService;
+import org.openelisglobal.common.util.ConfigurationProperties;
+import org.openelisglobal.common.util.ConfigurationProperties.Property;
 import org.openelisglobal.common.util.DateUtil;
 import org.openelisglobal.config.ControllerSetup;
 import org.openelisglobal.login.valueholder.UserSessionData;
@@ -39,6 +42,7 @@ import org.openelisglobal.reports.form.ReportForm.DateType;
 import org.openelisglobal.spring.util.SpringContext;
 import org.openelisglobal.test.service.TestService;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ContextConfiguration;
@@ -144,6 +148,39 @@ public class CSVStudyExportColumnsTest extends BaseWebContextSensitiveTest {
         insertResult(992204, "Same label", "N", "992290");
         insertResult(992205, "Same label", "D", "992290");
         assertEquals(List.of("992290", "Study positive"), exportResults(992204, 992205).values());
+    }
+
+    @Test
+    public void viralLoadLogIsFilledWhenTestNamesCarryTheSampleType() throws Exception {
+        assertEquals("3.0", viralLoadLog(992281, Locale.ENGLISH, "true"));
+    }
+
+    @Test
+    public void viralLoadLogIsFilledWhenTheTestNameIsTranslated() throws Exception {
+        assertEquals("3.0", viralLoadLog(992282, Locale.FRENCH, "false"));
+    }
+
+    /** The "Viral Load log" cell of a sample with 1000 copies. */
+    private String viralLoadLog(int id, Locale locale, String sampleTypeInTestNames) throws Exception {
+        insertResult(id, "Viral Load", "N", "1000");
+        jdbcTemplate.update("INSERT INTO localization_value (id, localization_id, locale, value)"
+                + " VALUES (?, ?, 'fr', 'Charge virale')", id + 1000, id);
+        jdbcTemplate.update("INSERT INTO type_of_sample (id, description, domain, local_abbrev, name_localization_id)"
+                + " VALUES (?, 'Study plasma', 'H', 'StudyPl', ?)", id, id);
+        jdbcTemplate.update("INSERT INTO sampletype_test (id, sample_type_id, test_id) VALUES (?, ?, ?)", id, id, id);
+
+        ConfigurationProperties properties = ConfigurationProperties.getInstance();
+        String previous = properties.getPropertyValue(Property.TEST_NAME_AUGMENTED);
+        try {
+            properties.setPropertyValue(Property.TEST_NAME_AUGMENTED, sampleTypeInTestNames);
+            LocaleContextHolder.setLocale(locale);
+            CSVColumnBuilder builder = resultBuilder(id);
+            builder.addViralLoadLogColumn();
+            return read(builder).value("Viral Load log");
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+            properties.setPropertyValue(Property.TEST_NAME_AUGMENTED, previous);
+        }
     }
 
     @Test

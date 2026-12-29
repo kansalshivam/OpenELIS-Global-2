@@ -30,6 +30,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
@@ -43,6 +44,7 @@ import org.openelisglobal.common.services.StatusService.AnalysisStatus;
 import org.openelisglobal.common.services.StatusService.OrderStatus;
 import org.openelisglobal.common.util.DateUtil;
 import org.openelisglobal.common.util.StringUtil;
+import org.openelisglobal.localization.valueholder.Localization;
 import org.openelisglobal.observationhistorytype.service.ObservationHistoryTypeService;
 import org.openelisglobal.observationhistorytype.valueholder.ObservationHistoryType;
 import org.openelisglobal.project.service.ProjectService;
@@ -606,7 +608,9 @@ public abstract class CSVColumnBuilder {
     protected void addViralLoadLogColumn() {
         boolean found = false;
         for (Test test : allTests) {
-            if ("Viral Load".equals(TestServiceImpl.getLocalizedTestNameWithType(test))) {
+            // Not the displayed name: that one is translated and can carry the sample type.
+            Localization name = test.getLocalizedTestName();
+            if (name != null && "Viral Load".equals(name.getLocalizedValue(Locale.ENGLISH))) {
                 add(CSVColumnSql.resultColumnName(test), "Viral Load log", Strategy.LOG);
                 found = true;
             }

@@ -6,11 +6,13 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.Vector;
 import java.util.function.Function;
@@ -280,6 +282,17 @@ public class TestServiceImpl extends AuditableBaseObjectServiceImpl<Test, String
             return "";
         }
         return buildTestName(test);
+    }
+
+    /**
+     * The names a test has in all languages. Code that looks for one particular
+     * test has to use these: the name for the current locale is only for display.
+     */
+    public static Set<String> getTestNamesInAllLanguages(Test test) {
+        if (test == null || test.getLocalizedTestName() == null) {
+            return Set.of();
+        }
+        return new HashSet<>(test.getLocalizedTestName().getValuesAsMap().values());
     }
 
     /**

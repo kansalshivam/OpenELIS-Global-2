@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.commons.validator.GenericValidator;
 import org.openelisglobal.analysis.service.AnalysisService;
 import org.openelisglobal.analysis.valueholder.Analysis;
@@ -104,7 +105,7 @@ public abstract class PatientVLReport extends RetroCIPatientReport {
                 }
             }
 
-            String testName = TestServiceImpl.getUserLocalizedTestName(analysis.getTest());
+            Set<String> testNames = TestServiceImpl.getTestNamesInAllLanguages(analysis.getTest());
 
             List<Result> resultList = resultService.getResultsByAnalysis(analysis);
 
@@ -113,7 +114,7 @@ public abstract class PatientVLReport extends RetroCIPatientReport {
                 atLeastOneAnalysisNotValidated = true;
             }
 
-            if (testName.equals("Viral Load")) {
+            if (testNames.contains("Viral Load")) {
                 if (valid) {
                     // data.setShowVirologie(Boolean.TRUE);
                     String resultValue = "";

@@ -17,6 +17,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.commons.validator.GenericValidator;
 import org.openelisglobal.analysis.service.AnalysisService;
 import org.openelisglobal.analysis.valueholder.Analysis;
@@ -125,7 +126,7 @@ public abstract class PatientARVReport extends RetroCIPatientReport {
 
             if (!analysis.getStatusId()
                     .equals(SpringContext.getBean(IStatusService.class).getStatusID(AnalysisStatus.Canceled))) {
-                String testName = TestServiceImpl.getUserLocalizedTestName(analysis.getTest());
+                Set<String> testNames = TestServiceImpl.getTestNamesInAllLanguages(analysis.getTest());
                 List<Result> resultList = resultService.getResultsByAnalysis(analysis);
                 String resultValue = null;
 
@@ -160,7 +161,7 @@ public abstract class PatientARVReport extends RetroCIPatientReport {
                 }
 
                 if (resultValue != null || !valid) {
-                    assignResultsToAVRReportData(data, testName, valid ? resultValue : invalidValue);
+                    assignResultsToAVRReportData(data, testNames, valid ? resultValue : invalidValue);
                 }
             }
 
@@ -180,49 +181,49 @@ public abstract class PatientARVReport extends RetroCIPatientReport {
                 : MessageUtil.getMessage("report.status.complete"));
     }
 
-    private void assignResultsToAVRReportData(ARVReportData data, String testName, String resultValue) {
+    private void assignResultsToAVRReportData(ARVReportData data, Set<String> testNames, String resultValue) {
 
-        if (testName.equals("Glycémie")) {
+        if (testNames.contains("Glycémie")) {
             data.setGlyc(resultValue);
-        } else if (testName.equals("Créatininémie")) {
+        } else if (testNames.contains("Créatininémie")) {
             data.setCreatininemie(resultValue);
-        } else if (testName.equals("Transaminases ALTL")) {
+        } else if (testNames.contains("Transaminases ALTL")) {
             data.setSgpt(resultValue);
-        } else if (testName.equals("Transaminases ASTL")) {
+        } else if (testNames.contains("Transaminases ASTL")) {
             data.setSgot(resultValue);
-        } else if (testName.equals("GB")) {
+        } else if (testNames.contains("GB")) {
             data.setGb(resultValue);
-        } else if (testName.equals("GR")) {
+        } else if (testNames.contains("GR")) {
             data.setGr(resultValue);
-        } else if (testName.equals("Hb")) {
+        } else if (testNames.contains("Hb")) {
             data.setHb(resultValue);
-        } else if (testName.equals("HCT")) {
+        } else if (testNames.contains("HCT")) {
             data.setHct(resultValue);
-        } else if (testName.equals("VGM")) {
+        } else if (testNames.contains("VGM")) {
             data.setVgm(resultValue);
-        } else if (testName.equals("PLQ")) {
+        } else if (testNames.contains("PLQ")) {
             data.setPlq(resultValue);
-        } else if (testName.equals("Neut %")) {
+        } else if (testNames.contains("Neut %")) {
             data.setNper(resultValue);
-        } else if (testName.equals("Lymph %")) {
+        } else if (testNames.contains("Lymph %")) {
             data.setLper(resultValue);
-        } else if (testName.equals("Mono %")) {
+        } else if (testNames.contains("Mono %")) {
             data.setMper(resultValue);
-        } else if (testName.equals("Eo %")) {
+        } else if (testNames.contains("Eo %")) {
             data.setEoper(resultValue);
-        } else if (testName.equals("Baso %")) {
+        } else if (testNames.contains("Baso %")) {
             data.setBper(resultValue);
-        } else if (testName.equals("CD4 absolute count")) {
+        } else if (testNames.contains("CD4 absolute count")) {
             data.setCd4(resultValue);
-        } else if (testName.equals("CD4 percentage count")) {
+        } else if (testNames.contains("CD4 percentage count")) {
             data.setCd4per(resultValue);
-        } else if (testName.equals("TCMH")) {
+        } else if (testNames.contains("TCMH")) {
             data.setTcmh(resultValue);
-        } else if (testName.equals("CCMH")) {
+        } else if (testNames.contains("CCMH")) {
             data.setCcmh(resultValue);
-        } else if (testName.equals("DNA PCR")) {
+        } else if (testNames.contains("DNA PCR")) {
             data.setPcr(resultValue);
-        } else if (testName.equals("Viral Load")) {
+        } else if (testNames.contains("Viral Load")) {
             data.setShowVirologie(Boolean.TRUE);
             // Results entered via analyzer have log value, results entered
             // manually may not
@@ -243,14 +244,15 @@ public abstract class PatientARVReport extends RetroCIPatientReport {
                 }
             }
 
-        } else if (testName.equals("Murex") || testName.equals("Murex Combinaison") || testName.equals("Genscreen")) { // Serology
-                                                                                                                       // must
-                                                                                                                       // have
-                                                                                                                       // one
-                                                                                                                       // of
-                                                                                                                       // these
-                                                                                                                       // but
-                                                                                                                       // not
+        } else if (testNames.contains("Murex") || testNames.contains("Murex Combinaison")
+                || testNames.contains("Genscreen")) { // Serology
+            // must
+            // have
+            // one
+            // of
+            // these
+            // but
+            // not
             // necessarily both
             data.setShowSerologie(Boolean.TRUE);
             if (GenericValidator.isBlankOrNull(data.getVih())) {

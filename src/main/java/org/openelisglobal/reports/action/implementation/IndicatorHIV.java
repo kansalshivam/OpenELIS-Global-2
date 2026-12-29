@@ -170,6 +170,7 @@ public class IndicatorHIV extends IndicatorReport implements IReportCreator, IRe
         for (Analysis analysis : analysisList) {
 
             String testName = TestServiceImpl.getUserLocalizedTestName(analysis.getTest());
+            Set<String> testNames = TestServiceImpl.getTestNamesInAllLanguages(analysis.getTest());
 
             TestBucket bucket = testBuckets.get(testName);
 
@@ -186,9 +187,10 @@ public class IndicatorHIV extends IndicatorReport implements IReportCreator, IRe
 
             Result firstResult = resultList.get(0);
 
-            if (testName.equals("CD4 en mm3") || testName.equals("CD4 en %") || testName.equals("CD4  Compte Abs")
-                    || testName.equals("CD4 Compte en %") || testName.equals("Dénombrement des lymphocytes CD4 (mm3)")
-                    || testName.equals("Dénombrement des lymphocytes  CD4 (%)")) {
+            if (testNames.contains("CD4 en mm3") || testNames.contains("CD4 en %")
+                    || testNames.contains("CD4  Compte Abs") || testNames.contains("CD4 Compte en %")
+                    || testNames.contains("Dénombrement des lymphocytes CD4 (mm3)")
+                    || testNames.contains("Dénombrement des lymphocytes  CD4 (%)")) {
                 if (MathUtil.isEqual(firstResult.getMinNormal(), firstResult.getMaxNormal())) {
                     continue;
                 }
@@ -205,9 +207,9 @@ public class IndicatorHIV extends IndicatorReport implements IReportCreator, IRe
                     continue;
                 }
 
-            } else if (testName.equals("Colloidal Gold / Shangai Kehua") || testName.equals("Determine")
-                    || testName.equals("HIV test rapide") || testName.equals("Test Rapide VIH")
-                    || testName.equals("Test rapide HIV 1 + HIV 2")) {
+            } else if (testNames.contains("Colloidal Gold / Shangai Kehua") || testNames.contains("Determine")
+                    || testNames.contains("HIV test rapide") || testNames.contains("Test Rapide VIH")
+                    || testNames.contains("Test rapide HIV 1 + HIV 2")) {
                 String value = firstResult.getValue(true);
                 if (isPositive(value)) {
                     bucket.positive++;
@@ -217,7 +219,7 @@ public class IndicatorHIV extends IndicatorReport implements IReportCreator, IRe
                     bucket.indeterminate++;
                 }
 
-            } else if (testName.equals("Test de VIH")) {
+            } else if (testNames.contains("Test de VIH")) {
                 Result result = resultList.get(0);
                 String analyteName = result.getAnalyte() == null ? "" : result.getAnalyte().getAnalyteName();
 
@@ -238,7 +240,7 @@ public class IndicatorHIV extends IndicatorReport implements IReportCreator, IRe
                         bucket.indeterminate++;
                     }
                 }
-            } else if (testName.equals("Oraquick")) {
+            } else if (testNames.contains("Oraquick")) {
                 Result result = resultList.get(0);
                 if (CLINICAL_POSITIVE_ID.equals(result.getValue(true))) {
                     bucket.positive++;

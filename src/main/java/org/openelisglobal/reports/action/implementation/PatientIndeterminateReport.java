@@ -16,6 +16,7 @@ package org.openelisglobal.reports.action.implementation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.commons.validator.GenericValidator;
 import org.openelisglobal.analysis.service.AnalysisService;
 import org.openelisglobal.analysis.valueholder.Analysis;
@@ -105,7 +106,7 @@ public abstract class PatientIndeterminateReport extends RetroCIPatientReport {
         String invalidValue = MessageUtil.getMessage("report.test.status.inProgress");
 
         for (Analysis analysis : analysisList) {
-            String testName = TestServiceImpl.getUserLocalizedTestName(analysis.getTest());
+            Set<String> testNames = TestServiceImpl.getTestNamesInAllLanguages(analysis.getTest());
 
             List<Result> resultList = resultService.getResultsByAnalysis(analysis);
             String resultValue = null;
@@ -139,39 +140,39 @@ public abstract class PatientIndeterminateReport extends RetroCIPatientReport {
                 resultValue = dictionary.getDictEntry();
             }
 
-            setIndeterminateData(data, testName, valid ? resultValue : invalidValue);
+            setIndeterminateData(data, testNames, valid ? resultValue : invalidValue);
         }
 
         data.setStatus(atLeastOneAnalysisNotValidated ? MessageUtil.getMessage("report.status.partial")
                 : MessageUtil.getMessage("report.status.complete"));
     }
 
-    private void setIndeterminateData(IndeterminateReportData data, String testName, String resultValue) {
-        if (testName.equals("Integral")) {
+    private void setIndeterminateData(IndeterminateReportData data, Set<String> testNames, String resultValue) {
+        if (testNames.contains("Integral")) {
             data.setIntegral(resultValue);
-        } else if (testName.equals("Genscreen")) {
+        } else if (testNames.contains("Genscreen")) {
             data.setGenscreen(resultValue);
-        } else if (testName.equals("Murex")) {
+        } else if (testNames.contains("Murex")) {
             data.setMurex(resultValue);
-        } else if (testName.equals("Murex Combinaison")) {
+        } else if (testNames.contains("Murex Combinaison")) {
             data.setMurex(resultValue);
-        } else if (testName.equals("Vironostika")) {
+        } else if (testNames.contains("Vironostika")) {
             data.setVironstika(resultValue);
-        } else if (testName.equals("Genie II")) {
+        } else if (testNames.contains("Genie II")) {
             data.setGenie_hiv1_hiv2(resultValue);
-        } else if (testName.equals("Western Blot 1")) {
+        } else if (testNames.contains("Western Blot 1")) {
             data.setWb1(resultValue);
-        } else if (testName.equals("Western Blot 2")) {
+        } else if (testNames.contains("Western Blot 2")) {
             data.setWb2(resultValue);
-        } else if (testName.equals("P24 Ag")) {
+        } else if (testNames.contains("P24 Ag")) {
             data.setP24(resultValue);
-        } else if (testName.equals("DNA PCR")) {
+        } else if (testNames.contains("DNA PCR")) {
             data.setPcr(resultValue);
-        } else if (testName.equals("Genie II 10")) {
+        } else if (testNames.contains("Genie II 10")) {
             data.setGenie10(resultValue);
-        } else if (testName.equals("Genie II 100")) {
+        } else if (testNames.contains("Genie II 100")) {
             data.setGenie100(resultValue);
-        } else if (testName.equals("Bioline")) {
+        } else if (testNames.contains("Bioline")) {
             data.setBioline(resultValue);
         }
     }

@@ -285,6 +285,46 @@ public class ReflexRulesOnReflexedTestIntegrationTest extends BaseWebContextSens
                 addedTests(runReflexes(speciesResult)));
     }
 
+    @Test
+    public void theNoteOnAnAddedTestNamesTheRuleAndTheResultThatMadeItRun() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        rule(SPECIES, PF, DENSITY);
+        renameRuleThatAdds(GAMETOCYTE, "P. falciparum: check gametocytes");
+        renameRuleThatAdds(DENSITY, "Parasite density <Pf & Pm>");
+        jdbc.update("UPDATE clinlims.dictionary SET dict_entry = 'Pf & Pm' WHERE id = ?", PF);
+        newOrder();
+        runReflexes(result(analysis(SPECIES, null), SPECIES, PF));
+
+        assertEquals(List.of("Added by rule P. falciparum: check gametocytes: ReflexChainIT" + SPECIES + " Pf & Pm"),
+                whyAdded(GAMETOCYTE));
+        assertEquals(List.of("Added by rule Parasite density <Pf & Pm>: ReflexChainIT" + SPECIES + " Pf & Pm"),
+                whyAdded(DENSITY));
+    }
+
+    @Test
+    public void aRuleWithoutANameLeavesTheOldNote() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        renameRuleThatAdds(GAMETOCYTE, " ");
+        newOrder();
+        runReflexes(result(analysis(SPECIES, null), SPECIES, PF));
+
+        assertEquals(List.of("Triggered by ReflexChainIT" + SPECIES), whyAdded(GAMETOCYTE));
+    }
+
+    private void renameRuleThatAdds(long added, String name) {
+        jdbc.update("UPDATE clinlims.reflex_rule SET rule_name = ? WHERE analyte_id IN (SELECT ta.analyte_id FROM"
+                + " clinlims.test_reflex tr JOIN clinlims.test_analyte ta ON ta.id = tr.test_analyte_id"
+                + " WHERE tr.add_test_id = ?)", name, added);
+    }
+
+    /** The notes that say why a test was added. */
+    private List<String> whyAdded(long test) {
+        return jdbc.queryForList("SELECT n.text FROM clinlims.note n JOIN clinlims.analysis a ON a.id = n.reference_id"
+                + " JOIN clinlims.reference_tables t ON t.id = n.reference_table WHERE t.name = 'ANALYSIS'"
+                + " AND a.test_id = ? AND n.subject = 'Reflex Test Note' AND n.text NOT LIKE 'This is part of%'"
+                + " ORDER BY n.id", String.class, test);
+    }
+
     /** Runs the reflexes of one save, each result with the sample it belongs to. */
     private List<Long> runReflexes(long... resultIds) {
         return inTransaction(() -> {

@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.text.StringEscapeUtils;
 import org.apache.commons.validator.GenericValidator;
 import org.openelisglobal.analysis.service.AnalysisService;
 import org.openelisglobal.analysis.valueholder.Analysis;
@@ -64,6 +65,8 @@ import org.springframework.stereotype.Service;
 @DependsOn({ "springContext" })
 public class TestReflexUtil {
     private static final String USER_CHOOSE_FLAG = "UC";
+    /** note.text is varchar(1000). */
+    private static final int MAX_NOTE_LENGTH = 1000;
 
     private static String CONCLUSION_ANAYLETE_ID = null;
     private static Analyte CD4_ANAYLETE = null;
@@ -682,8 +685,7 @@ public class TestReflexUtil {
                 }
 
                 List<Note> notes = new ArrayList<>();
-                notes.add(noteService.createSavableNote(newAnalysis, NoteType.INTERNAL,
-                        "Triggered by " + currentAnalysis.getTest().getLocalizedReportingName().getLocalizedValue(),
+                notes.add(noteService.createSavableNote(newAnalysis, NoteType.INTERNAL, whyAdded(reflex, result),
                         "Reflex Test Note", "1"));
                 notes.add(noteService.createSavableNote(newAnalysis, NoteType.INTERNAL,
                         "This is part of a set of tests, please ensure all tests are resulted before" + " validation",
@@ -717,6 +719,24 @@ public class TestReflexUtil {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The note on a test a rule added (RX-11): the rule's name, and the test and
+     * result that made it run. A test the user picked has no rule behind it.
+     */
+    private String whyAdded(TestReflex reflex, Result result) {
+        String triggerTest = result.getAnalysis().getTest().getLocalizedReportingName().getLocalizedValue();
+        ReflexRule rule = reflex.getTestAnalyte() == null ? null : ruleOf(reflex);
+        if (rule == null || StringUtils.isBlank(rule.getRuleName())) {
+            return "Triggered by " + triggerTest;
+        }
+        // The display text is escaped for HTML; a note is plain text.
+        String value = StringEscapeUtils
+                .unescapeHtml4(resultService.getResultValueForDisplay(result, ", ", true, true));
+        return StringUtils.abbreviate(
+                "Added by rule " + rule.getRuleName().trim() + ": " + (triggerTest + " " + value).trim(),
+                MAX_NOTE_LENGTH);
     }
 
     private boolean testDoneForSample(Analysis newAnalysis) {

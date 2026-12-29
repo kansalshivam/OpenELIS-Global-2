@@ -285,6 +285,103 @@ public class ReflexRulesOnReflexedTestIntegrationTest extends BaseWebContextSens
                 addedTests(runReflexes(speciesResult)));
     }
 
+    @Test
+    public void aTestAlreadyOnTheOrderIsNotAddedAgain() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        rule(SPECIES, PF, DENSITY);
+        newOrder();
+        analysis(GAMETOCYTE, null);
+        long species = analysis(SPECIES, null);
+
+        assertEquals("the rule for the other test still fires", List.of(DENSITY),
+                addedTests(runReflexes(result(species, SPECIES, PF))));
+    }
+
+    @Test
+    public void anAllRuleKnowsATestOrderedInAnotherLanguage() {
+        allRule(GAMETOCYTE, SPECIES, PF);
+        newOrder();
+        long ordered = analysis(GAMETOCYTE, null);
+        jdbc.update("UPDATE clinlims.analysis SET type_of_sample_name = 'Sang ReflexChainIT' WHERE id = ?", ordered);
+        long species = analysis(SPECIES, null);
+
+        assertEquals(List.of(), addedTests(runReflexes(result(species, SPECIES, PF))));
+    }
+
+    @Test
+    public void aTestOnAnotherOrderDoesNotHoldTheRuleBack() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        newOrder();
+        analysis(GAMETOCYTE, null);
+        newOrder();
+        long species = analysis(SPECIES, null);
+
+        assertEquals(List.of(GAMETOCYTE), addedTests(runReflexes(result(species, SPECIES, PF))));
+    }
+
+    @Test
+    public void twoRulesInOneSaveAddTheSameTestOnce() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        rule(DUO, REACTIVE, GAMETOCYTE);
+        newOrder();
+        long duo = analysis(DUO, null);
+        long species = analysis(SPECIES, null);
+
+        assertEquals(List.of(BIOLINE, GAMETOCYTE),
+                addedTests(runReflexes(result(duo, DUO, REACTIVE), result(species, SPECIES, PF))));
+    }
+
+    @Test
+    public void aCanceledTestDoesNotHoldTheRuleBack() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        allRule(DENSITY, SPECIES, PF);
+        newOrder();
+        analysis(GAMETOCYTE, null, AnalysisStatus.Canceled);
+        analysis(DENSITY, null, AnalysisStatus.Canceled);
+        long species = analysis(SPECIES, null);
+
+        assertEquals(List.of(GAMETOCYTE, DENSITY), addedTests(runReflexes(result(species, SPECIES, PF))));
+    }
+
+    @Test
+    public void aRejectedTestStillHoldsTheRuleBack() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        newOrder();
+        analysis(GAMETOCYTE, null, AnalysisStatus.SampleRejected);
+        long species = analysis(SPECIES, null);
+
+        assertEquals(List.of(), addedTests(runReflexes(result(species, SPECIES, PF))));
+    }
+
+    @Test
+    public void aTestTheRuleAddedAndSomeoneCanceledIsNotAddedAgain() {
+        rule(SPECIES, PF, GAMETOCYTE);
+        newOrder();
+        long species = analysis(SPECIES, null);
+        long result = result(species, SPECIES, PF);
+        analysis(GAMETOCYTE, species, AnalysisStatus.Canceled);
+
+        assertEquals(List.of(), addedTests(runReflexes(result)));
+    }
+
+    @Test
+    public void aRuleRepeatsItsOwnTestOnce() {
+        newOrder();
+        long result = result(analysis(SCREEN, null), SCREEN, POSITIVE);
+
+        assertEquals(1, runReflexes(result).stream().filter(test -> test == SCREEN).count());
+        assertEquals("saved again", 0, runReflexes(result).stream().filter(test -> test == SCREEN).count());
+    }
+
+    @Test
+    public void aTestFurtherUpTheChainCanBeRepeated() {
+        rule(MIDDLE, POSITIVE, SCREEN);
+        newOrder();
+        long middle = analysis(MIDDLE, analysis(SCREEN, null));
+
+        assertEquals(List.of(SCREEN), addedTests(runReflexes(result(middle, MIDDLE, POSITIVE))));
+    }
+
     /** Runs the reflexes of one save, each result with the sample it belongs to. */
     private List<Long> runReflexes(long... resultIds) {
         return inTransaction(() -> {

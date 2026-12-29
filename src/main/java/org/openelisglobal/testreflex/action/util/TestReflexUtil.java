@@ -656,6 +656,11 @@ public class TestReflexUtil {
             if (failOnDuplicateTest && testDoneForSample(newAnalysis)) {
                 return Optional.empty();
             }
+            // The rule's other action still runs when the specimen has its test.
+            boolean chosenByUser = actionSelectionId != null;
+            if (!chosenByUser && isOnSpecimen(newAnalysis, result.getAnalysis())) {
+                newAnalysis = null;
+            }
 
             if (finalResult != null) {
                 finalResult.setAnalysis(result.getAnalysis());
@@ -731,7 +736,7 @@ public class TestReflexUtil {
         List<Analysis> analysisList = analysisService.getAnalysesBySampleId(sample.getId());
 
         for (Analysis analysis : analysisList) {
-            if (duplicateTest(newTestId, analysis, newAnalysis)) {
+            if (!isCanceledOrder(analysis) && duplicateTest(newTestId, analysis, newAnalysis)) {
                 return true;
             }
         }
@@ -739,9 +744,42 @@ public class TestReflexUtil {
         return false;
     }
 
+    /**
+     * Whether the specimen already has the test a rule wants to add to it (RX-5).
+     * The runs that led to the result do not count, so a rule can still repeat its
+     * own test.
+     */
+    private boolean isOnSpecimen(Analysis newAnalysis, Analysis trigger) {
+        // a specimen the rule has just added holds no test yet
+        if (newAnalysis == null || newAnalysis.getSampleItem().getId() == null) {
+            return false;
+        }
+        Set<String> earlierRuns = new HashSet<>();
+        for (Analysis run = trigger; run != null && earlierRuns.add(run.getId());) {
+            run = run.getParentAnalysis();
+        }
+        return analysisService.getAnalysesBySampleItem(newAnalysis.getSampleItem()).stream()
+                .filter(analysis -> !earlierRuns.contains(analysis.getId()) && !isCanceledOrder(analysis))
+                .anyMatch(analysis -> newAnalysis.getTest().getId().equals(analysis.getTest().getId()));
+    }
+
+    /**
+     * A test someone ordered and canceled is no longer on the order. One a rule
+     * added and someone canceled still counts, or saving the result again would
+     * bring it back.
+     */
+    private boolean isCanceledOrder(Analysis analysis) {
+        String canceled = SpringContext.getBean(IStatusService.class).getStatusID(AnalysisStatus.Canceled);
+        return analysis.getParentAnalysis() == null && canceled.equals(analysis.getStatusId());
+    }
+
+    /**
+     * The same test on the same sample type. Compared by id: an analysis keeps the
+     * type's name in the language of the user who saved it.
+     */
     private boolean duplicateTest(String newTestId, Analysis existingAnalysis, Analysis newAnalysis) {
-        return newTestId.equals(existingAnalysis.getTest().getId())
-                && Objects.equals(existingAnalysis.getSampleTypeName(), newAnalysis.getSampleTypeName());
+        return newTestId.equals(existingAnalysis.getTest().getId()) && Objects.equals(
+                existingAnalysis.getSampleItem().getTypeOfSampleId(), newAnalysis.getSampleItem().getTypeOfSampleId());
     }
 
     private void markSibAnalysisAsParent(List<Analysis> parentAnalysisList, String sysUserId) {

@@ -122,7 +122,7 @@ services:
           SSL_KEYSTORE_PASSWORD: ${SSL_KEYSTORE_PASSWORD:-kspass}
           SSL_TRUSTSTORE_PASSWORD: ${SSL_TRUSTSTORE_PASSWORD:-tspass}
           FHIR_DATASOURCE_PASSWORD: ${OE_DB_PASSWORD:?Set OE_DB_PASSWORD in .env}
-          FHIR_SERVER_ADRESS: "http://fhir.openelis.org:8080/fhir/"      
+          FHIR_SERVER_ADRESS: "https://fhir.openelis.org:8443/fhir/"      
         volumes:
             - type: volume
               source: key_trust-store-volume

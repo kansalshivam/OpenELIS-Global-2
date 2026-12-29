@@ -12,6 +12,7 @@
         to exercise localized-name matching in createMapsForTests -->
     <localization id="9008" description="Rain Water" />
     <localization id="9009" description="River Water" />
+    <localization id="9010" description="Metals Panel" />
 
     <!-- localization values (new generic system) -->
     <localization_value id="9001" localization_id="9001"
@@ -32,6 +33,8 @@
         locale="en" value="Precipitation Water" />
     <localization_value id="9009" localization_id="9009"
         locale="en" value="River Water" />
+    <localization_value id="9010" localization_id="9010"
+        locale="en" value="Metals Panel" />
 
     <!-- method -->
     <method id="9001" name="spectroscopy"
@@ -108,6 +111,16 @@
         test_id="9003" />
     <sampletype_test id="9006" sample_type_id="9006"
         test_id="9003" />
+
+    <!-- a panel with two sample types, one of them with a localized name that
+        differs from its description -->
+    <panel id="9001" name="Metals Panel" description="Metals Panel"
+        lastupdated="2023-11-01 12:00:00" is_active="Y" sort_order="1"
+        loinc="24325-3" name_localization_id="9010" />
+    <sampletype_panel id="9001" sample_type_id="9006"
+        panel_id="9001" />
+    <sampletype_panel id="9002" sample_type_id="9005"
+        panel_id="9001" />
 
     <!-- person for the patient -->
     <person id="9001" last_name="Water" first_name="Test"

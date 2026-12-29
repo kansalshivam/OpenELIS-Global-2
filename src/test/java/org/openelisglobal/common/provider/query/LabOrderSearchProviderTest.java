@@ -300,6 +300,58 @@ public class LabOrderSearchProviderTest extends BaseWebContextSensitiveTest {
                 xmlStr.contains("<sampleTypes></sampleTypes>"));
     }
 
+    /** The same as for a test: the order names its specimen, so nobody is asked. */
+    @Test
+    public void panelOrder_localizedNameDiffersFromDescription_resolvesWithoutChooser() {
+        Specimen specimen = new Specimen();
+        specimen.setId(UUID.randomUUID().toString());
+        specimen.setType(
+                new CodeableConcept().addCoding(new Coding().setSystem(OE_FHIR_SYSTEM + "/sampleType").setCode("RW9")));
+
+        String xml = panelOrder(specimen);
+
+        assertTrue(xml, xml.contains("<sampleTypes><sampleType><id>9005</id>"));
+        assertFalse(xml, xml.contains("<crosspanel>"));
+    }
+
+    /**
+     * Without a specimen nothing says which of the panel's sample types is meant,
+     * so the user chooses instead of getting the first one.
+     */
+    @Test
+    public void panelOrder_withoutSpecimen_routesToSpecimenChooser() {
+        String xml = panelOrder(null);
+
+        assertTrue(xml, xml.contains("<sampleTypes></sampleTypes>"));
+        assertTrue(xml, xml.contains("River Water"));
+        assertTrue(xml, xml.contains("Precipitation Water"));
+    }
+
+    private String panelOrder(Specimen specimen) {
+        String orderNumber = "ORD-LOCALIZED-SAMPLE";
+        List<ElectronicOrder> eOrders = electronicOrderService.getElectronicOrdersByExternalId(orderNumber);
+        ServiceRequest serviceRequest = new ServiceRequest();
+        serviceRequest.setId(UUID.randomUUID().toString());
+        serviceRequest.setCode(
+                new CodeableConcept().addCoding(new Coding().setSystem("http://loinc.org").setCode("24325-3")));
+        Patient patient = new Patient();
+        patient.setId(UUID.randomUUID().toString());
+        patient.addIdentifier(new Identifier().setSystem(OE_FHIR_SYSTEM + "/pat_guid").setValue("test-guid-9001"));
+
+        ReflectionTestUtils.setField(provider, "serviceRequest", serviceRequest);
+        ReflectionTestUtils.setField(provider, "specimen", specimen);
+        ReflectionTestUtils.setField(provider, "eOrders", eOrders);
+        ReflectionTestUtils.setField(provider, "eOrder", eOrders.get(eOrders.size() - 1));
+        ReflectionTestUtils.setField(provider, "eOrderStatus", ExternalOrderStatus.Entered);
+        ReflectionTestUtils.setField(provider, "patient", patient);
+        ReflectionTestUtils.setField(provider, "task", buildMinimalTask());
+
+        StringBuilder xml = new StringBuilder();
+        String result = ReflectionTestUtils.invokeMethod(provider, "createSearchResultXML", orderNumber, xml);
+        assertEquals("valid", result);
+        return xml.toString();
+    }
+
     private static final String EMR_ORDERS = "http://example-emr.org/lab-order";
     private static final String ORDER = "QA1239-R88B";
 

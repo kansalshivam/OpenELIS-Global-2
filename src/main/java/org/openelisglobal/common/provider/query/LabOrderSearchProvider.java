@@ -576,7 +576,9 @@ public class LabOrderSearchProvider extends BaseQueryProvider {
 
             if (typeOfSample == null) {
                 List<TypeOfSample> panelTypes = typeOfSampleService.getTypeOfSampleForPanelId(panel.getId());
-                if (panelTypes != null && !panelTypes.isEmpty()) {
+                // As for a test above: a panel with several sample types stays unbound, so
+                // the user is asked which one it is.
+                if (panelTypes != null && panelTypes.size() == 1) {
                     typeOfSample = panelTypes.get(0);
                     LogEvent.logDebug(this.getClass().getSimpleName(), "addToTestOrPanel",
                             "typeOfSample matching for panel is: " + typeOfSample.getDescription());
@@ -677,7 +679,9 @@ public class LabOrderSearchProvider extends BaseQueryProvider {
                 if (!GenericValidator.isBlankOrNull(panelRequest.getSampleType())) {
                     if (typeOfSamples.size() > 1) {
                         for (TypeOfSample typeOfSample : typeOfSamples) {
-                            if (typeOfSample.getDescription().equals(panelRequest.getSampleType())) {
+                            // Request.sampleType carries the localized name, see createMapsForTests
+                            if (panelRequest.getSampleType().equals(typeOfSample.getDescription())
+                                    || panelRequest.getSampleType().equals(typeOfSample.getLocalizedName())) {
                                 hasSingleSampleType = true;
                                 singleTypeOfSample = typeOfSample;
                                 break;

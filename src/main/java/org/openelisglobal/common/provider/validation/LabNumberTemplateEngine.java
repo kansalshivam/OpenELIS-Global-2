@@ -27,9 +27,11 @@ public final class LabNumberTemplateEngine {
 
     public static final int MIN_SEQ_DIGITS = 1;
     public static final int MAX_SEQ_DIGITS = 10;
+    /** The size of sample.accession_number. */
+    public static final int MAX_LAB_NUMBER_LENGTH = 25;
 
     private static final Pattern TOKEN = Pattern.compile("\\{([A-Z]+)(?::(\\d+))?\\}");
-    private static final Pattern LITERAL = Pattern.compile("[A-Za-z0-9._-]*");
+    private static final Pattern LITERAL = Pattern.compile("[A-Za-z0-9_-]*");
     private static final Set<String> DATE_AND_PREFIX_TOKENS = Set.of("PREFIX", "YYYY", "YY", "MM", "DD");
     private static final String SEQ = "SEQ";
 
@@ -86,6 +88,23 @@ public final class LabNumberTemplateEngine {
             return "The template can have only one {SEQ:N} token";
         }
         return null;
+    }
+
+    /**
+     * Checks a template together with the prefix it will be used with.
+     *
+     * @return a message describing the first problem found, or {@code null} when
+     *         the lab numbers can be stored
+     */
+    public static String validateTemplate(String template, String prefix) {
+        String error = validateTemplate(template);
+        if (error != null) {
+            return error;
+        }
+        int length = generate(template, 0, prefix, LocalDate.EPOCH).length();
+        return length > MAX_LAB_NUMBER_LENGTH
+                ? "Lab numbers can have up to " + MAX_LAB_NUMBER_LENGTH + " characters, this template gives " + length
+                : null;
     }
 
     /**
@@ -216,15 +235,17 @@ public final class LabNumberTemplateEngine {
     }
 
     /**
-     * Text between tokens may hold letters, digits and {@code - _ .}: lab numbers
-     * are refused elsewhere when they hold characters such as {@code / ( ) $ +}.
+     * Text between tokens may hold letters, digits and {@code - _}: lab numbers are
+     * refused elsewhere when they hold characters such as {@code / ( ) $ +}. A dot
+     * is not possible either, as everything after it is read as the number of a
+     * sample item, so an order with a dot in its lab number would not be found.
      */
     private static String checkLiteral(String literal) {
         if (literal.indexOf('{') >= 0 || literal.indexOf('}') >= 0) {
             return "Unknown token or stray brace in \"" + literal + "\"";
         }
         if (!LITERAL.matcher(literal).matches()) {
-            return "The template text \"" + literal + "\" may hold only letters, digits and - _ .";
+            return "The template text \"" + literal + "\" may hold only letters, digits and - _";
         }
         return null;
     }

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.InputStream;
+import java.util.List;
 import java.util.Map;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 import org.junit.Before;
@@ -63,6 +64,19 @@ public class LabNumberManagementControllerIntegrationTest extends BaseWebContext
             labNumberSettings.processConfiguration(csv, "default.csv");
         }
         store("ALPHANUM", "false", "");
+    }
+
+    @Test
+    public void aTemplateWithADotOrTooManyCharacters_isRefused() throws Exception {
+        for (String template : List.of("{PREFIX}.{YYYY}.{SEQ:5}", "CENTRAL-{PREFIX}-{YYYY}{MM}{DD}-{SEQ:6}")) {
+            labNumberMvc
+                    .perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"labNumberType\":\"CUSTOM\",\"usePrefix\":true,\"alphanumPrefix\":\"LAB\","
+                                    + "\"labNumberTemplate\":\"" + template + "\"}"))
+                    .andExpect(status().isBadRequest());
+            labNumberMvc.perform(get(URL + "/preview").param("template", template).param("prefix", "LAB"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.error").exists());
+        }
     }
 
     @Test

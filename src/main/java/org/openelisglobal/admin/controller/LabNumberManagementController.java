@@ -66,7 +66,7 @@ public class LabNumberManagementController {
         String prefix = usePrefix && form.getAlphanumPrefix() != null ? form.getAlphanumPrefix().toUpperCase() : "";
         String template = StringUtils.trimToEmpty(form.getLabNumberTemplate());
         if (form.getLabNumberType() == AccessionFormat.CUSTOM || !template.isEmpty()) {
-            String error = LabNumberTemplateEngine.validateTemplate(template);
+            String error = LabNumberTemplateEngine.validateTemplate(template, prefix);
             if (error != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error);
             }
@@ -101,12 +101,12 @@ public class LabNumberManagementController {
         Map<String, String> result = new LinkedHashMap<>();
         // trimmed as setValues() trims it, so the preview accepts what Submit saves
         String trimmed = StringUtils.trimToEmpty(template);
-        String error = LabNumberTemplateEngine.validateTemplate(trimmed);
+        String upperPrefix = StringUtils.upperCase(StringUtils.defaultString(prefix));
+        String error = LabNumberTemplateEngine.validateTemplate(trimmed, upperPrefix);
         if (error != null) {
             result.put("error", error);
         } else {
-            result.put("example", LabNumberTemplateEngine.generate(trimmed, 1,
-                    StringUtils.upperCase(StringUtils.defaultString(prefix)), LocalDate.now()));
+            result.put("example", LabNumberTemplateEngine.generate(trimmed, 1, upperPrefix, LocalDate.now()));
         }
         return result;
     }

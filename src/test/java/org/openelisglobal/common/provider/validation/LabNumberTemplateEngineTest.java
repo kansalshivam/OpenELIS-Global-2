@@ -40,7 +40,7 @@ public class LabNumberTemplateEngineTest {
 
     @Test
     public void generateCopiesTheTextBetweenTokens() {
-        assertEquals("A.B_1-x", LabNumberTemplateEngine.generate("A.B_{SEQ:1}-x", 1, "", JAN_15_2026));
+        assertEquals("A-B_1-x", LabNumberTemplateEngine.generate("A-B_{SEQ:1}-x", 1, "", JAN_15_2026));
     }
 
     // --- sequenceKey ---
@@ -190,11 +190,24 @@ public class LabNumberTemplateEngineTest {
     }
 
     @Test
-    public void regexTreatsLiteralTextAndPrefixAsPlainCharacters() {
-        Pattern pattern = LabNumberTemplateEngine.toRegex("{PREFIX}.{SEQ:2}", "A+B");
+    public void aDotIsInvalid_asItSeparatesTheSampleItemNumber() {
+        assertNotNull(LabNumberTemplateEngine.validateTemplate("{PREFIX}.{YYYY}.{SEQ:5}"));
+    }
 
-        assertTrue(pattern.matcher("A+B.01").matches());
-        assertFalse(pattern.matcher("AAB.01").matches());
+    @Test
+    public void aTemplateWhoseNumbersDoNotFitTheColumnIsInvalid() {
+        assertNull(LabNumberTemplateEngine.validateTemplate("CENTRAL-{PREFIX}-{YYYY}-{SEQ:5}", "ABCDE"));
+        assertNull(LabNumberTemplateEngine.validateTemplate("CENTRALLAB-{YYYY}{MM}-{SEQ:7}", ""));
+        assertNotNull(LabNumberTemplateEngine.validateTemplate("CENTRALLAB-{YYYY}{MM}-{SEQ:8}", ""));
+        assertNotNull(LabNumberTemplateEngine.validateTemplate("CENTRALLAB-{PREFIX}{YYYY}-{SEQ:5}", "ABCDE"));
+    }
+
+    @Test
+    public void regexTreatsLiteralTextAndPrefixAsPlainCharacters() {
+        Pattern pattern = LabNumberTemplateEngine.toRegex("{PREFIX}-{SEQ:2}", "A+B");
+
+        assertTrue(pattern.matcher("A+B-01").matches());
+        assertFalse(pattern.matcher("AAB-01").matches());
         assertFalse(pattern.matcher("A+BX01").matches());
     }
 

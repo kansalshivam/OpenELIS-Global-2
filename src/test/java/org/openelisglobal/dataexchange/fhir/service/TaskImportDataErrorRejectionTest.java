@@ -13,6 +13,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,6 +47,7 @@ import org.openelisglobal.dataexchange.fhir.FhirConfig;
 import org.openelisglobal.dataexchange.fhir.FhirUtil;
 import org.openelisglobal.dataexchange.fhir.service.FhirApiWorkFlowServiceImpl.OriginalReferralObjects;
 import org.openelisglobal.dataexchange.fhir.service.TaskWorker.TaskResult;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionSystemException;
 
@@ -172,6 +174,40 @@ public class TaskImportDataErrorRejectionTest {
         assertFalse(localObjects.task.hasStatusReason());
         verify(remoteUpdateTyped).execute();
         verify(localUpdateTyped).execute();
+    }
+
+    /**
+     * Each order of a Task is stored on its own, so one that was taken in stays in
+     * the lab when a later one is refused. The Task then has to be accepted, or the
+     * sender is told that nothing was ordered while the lab works on the first test.
+     */
+    @Test
+    public void anOrderTakenInBeforeARefusedOneKeepsTheTaskAccepted() throws Exception {
+        Task remoteTask = new Task();
+        remoteTask.setId("Task/remote-task-6");
+        remoteTask.setStatus(TaskStatus.REQUESTED);
+        stubRead(remoteClient, "remote-task-6", remoteTask);
+
+        OriginalReferralObjects localObjects = localObjectsFor(remoteTask);
+        ServiceRequest refused = new ServiceRequest();
+        refused.setId("ServiceRequest/sr2");
+        ServiceRequest last = new ServiceRequest();
+        last.setId("ServiceRequest/sr3");
+        localObjects.serviceRequests = List.of(localObjects.serviceRequests.get(0), refused, last);
+        TaskWorker takesIn = mock(TaskWorker.class);
+        when(takesIn.handleOrderRequest()).thenReturn(TaskResult.OK);
+        TaskWorker refuses = mock(TaskWorker.class);
+        when(refuses.handleOrderRequest())
+                .thenThrow(new DataIntegrityViolationException("value too long for type character varying(60)"));
+        doReturn(localObjects).when(service).saveRemoteTaskAsLocalTask(remoteClient, remoteTask, null, REMOTE_STORE);
+        doReturn(takesIn, refuses, takesIn).when(service).createTaskWorker(eq(remoteTask), any(ServiceRequest.class),
+                eq(localObjects.patient));
+
+        service.processTaskImportOrder(remoteTask, REMOTE_STORE, remoteClient, null);
+
+        verify(takesIn, times(2)).handleOrderRequest();
+        assertEquals(TaskStatus.ACCEPTED, localObjects.task.getStatus());
+        assertEquals(TaskStatus.ACCEPTED, remoteTask.getStatus());
     }
 
     @Test

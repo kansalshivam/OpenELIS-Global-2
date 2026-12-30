@@ -549,10 +549,9 @@ public class FhirApiWorkFlowServiceImpl implements FhirApiWorkflowService {
                     LogEvent.logError(e);
                     String rejectionReason = "Order data validation failed: " + FhirProviderUtils.describeDataError(e);
                     LogEvent.logError(this.getClass().getSimpleName(), "processTaskImportOrder",
-                            "rejecting Task " + remoteTask.getId() + ": " + rejectionReason);
+                            "refusing an order of Task " + remoteTask.getId() + ": " + rejectionReason);
+                    // the orders are stored one by one, so those already taken in stay
                     refusals.add(rejectionReason);
-                    taskOrderAcceptedFlag = false;
-                    break;
                 }
             }
 

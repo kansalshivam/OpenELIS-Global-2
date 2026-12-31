@@ -231,3 +231,51 @@ describe("sends the completion date as yyyy-MM-dd", () => {
     expect(body.actionLog[0].turnAroundTime).toBe(5);
   });
 });
+
+it("leaves the new action alone when the label of a saved action is clicked", async () => {
+  getFromOpenElisServer.mockImplementation((url, callback) => {
+    callback({
+      id: "1",
+      nceNumber: "NCE-1",
+      discussionDate: "01/02/2026",
+      cancelAction: true,
+      reportDate: "01/01/2026",
+      actionLog: [
+        {
+          id: "7",
+          correctiveAction: "Relabelled the tube",
+          personResponsible: "Alex",
+          actionType: "2",
+        },
+      ],
+      severityConsequencesList: [],
+      reportingUnits: [],
+      labComponentList: [],
+    });
+  });
+
+  render(
+    <IntlProvider locale="en" messages={messages}>
+      <NotificationContext.Provider value={{ notificationVisible: false }}>
+        <MemoryRouter initialEntries={["/NCECorrectiveAction?nceNumber=NCE-1"]}>
+          <NCECorrectiveAction />
+        </MemoryRouter>
+      </NotificationContext.Provider>
+    </IntlProvider>,
+  );
+  await screen.findByTestId("nce-number-result");
+
+  const labels = screen.getAllByText(
+    messages["nonconform.nce.preventive.action"],
+  );
+  expect(labels).toHaveLength(2);
+  fireEvent.click(labels[1]);
+
+  const [newAction, savedAction] = labels.map((label) =>
+    label.closest(".cds--checkbox-wrapper").querySelector("input"),
+  );
+  expect(newAction).toBeEnabled();
+  expect(newAction).not.toBeChecked();
+  expect(savedAction).toBeDisabled();
+  expect(savedAction).toBeChecked();
+});

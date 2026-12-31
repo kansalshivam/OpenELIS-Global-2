@@ -841,7 +841,7 @@ export const NCECorrectiveAction = () => {
                       value={log[`correctiveAction`] ?? ""}
                       disabled
                       rows={1}
-                      id="text-area-corrective"
+                      id={`saved-text-area-corrective-${index}`}
                     />
                   </Column>
 
@@ -851,14 +851,14 @@ export const NCECorrectiveAction = () => {
                       value={log[`personResponsible`] ?? ""}
                       disabled
                       rows={1}
-                      id="text-area-person"
+                      id={`saved-text-area-person-${index}`}
                     />
                   </Column>
 
                   <Column lg={3} md={3} sm={3}>
                     <CustomDatePicker
                       key="dateCompleted"
-                      id={"dateCompleted"}
+                      id={`saved-dateCompleted-${index}`}
                       labelText=""
                       autofillDate={true}
                       value={log[`dateCompleted`] ?? undefined}
@@ -881,7 +881,7 @@ export const NCECorrectiveAction = () => {
                         <FormattedMessage id="banner.menu.nonconformity.correctiveActions" />
                       }
                       disabled
-                      id="correctiveAction"
+                      id={`saved-correctiveAction-${index}`}
                     />
 
                     <Checkbox
@@ -890,7 +890,7 @@ export const NCECorrectiveAction = () => {
                       }
                       disabled
                       checked={log.actionType?.split(",").includes("2")}
-                      id="preventiveAction"
+                      id={`saved-preventiveAction-${index}`}
                     />
 
                     <Checkbox
@@ -899,7 +899,7 @@ export const NCECorrectiveAction = () => {
                       }
                       disabled
                       checked={log.actionType?.split(",").includes("3")}
-                      id="concurrent Control Action"
+                      id={`saved-concurrentControlAction-${index}`}
                     />
                   </Column>
                   <Column lg={2} md={3} sm={3}>

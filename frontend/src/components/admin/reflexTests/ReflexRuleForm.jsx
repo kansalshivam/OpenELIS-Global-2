@@ -1372,7 +1372,7 @@ function ReflexRule() {
                                                 index +
                                                 "_" +
                                                 condition_index +
-                                                "_value"
+                                                "_value2"
                                               }
                                               labelText={
                                                 <FormattedMessage id="rulebuilder.label.numericValue2" />

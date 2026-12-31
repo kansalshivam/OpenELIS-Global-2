@@ -346,13 +346,16 @@ public class TestReflexUtil {
      * not count, so a rule that orders a test again gets its repeat, directly or
      * after a confirmation the test itself ordered; a test already twice in that
      * line is not added a third time, so a repeat stops after one. One cancelled or
-     * rejected does not count either, so a cancelled test can be ordered again.
+     * rejected does not count either, so a cancelled test can be ordered again. One
+     * that was ordered from this line and then cancelled does count, or saving the
+     * result again would bring back a test the lab took off.
      */
     private boolean testOnItsSpecimen(Analysis newAnalysis, Analysis trigger) {
         if (newAnalysis == null || newAnalysis.getSampleItem() == null || newAnalysis.getSampleItem().getId() == null) {
             return false;
         }
         Set<String> notCounted = cancelledOrRejected();
+        String cancelled = SpringContext.getBean(IStatusService.class).getStatusID(AnalysisStatus.Canceled);
         String testId = newAnalysis.getTest().getId();
         Set<String> line = new HashSet<>();
         int timesInLine = 0;
@@ -367,7 +370,9 @@ public class TestReflexUtil {
         }
         return analysisService.getAnalysesBySampleItem(newAnalysis.getSampleItem()).stream()
                 .anyMatch(analysis -> analysis.getTest() != null && testId.equals(analysis.getTest().getId())
-                        && !line.contains(analysis.getId()) && !notCounted.contains(analysis.getStatusId()));
+                        && !line.contains(analysis.getId()) && (!notCounted.contains(analysis.getStatusId())
+                                || cancelled.equals(analysis.getStatusId()) && analysis.getParentAnalysis() != null
+                                        && line.contains(analysis.getParentAnalysis().getId())));
     }
 
     /** Whether the result meets the condition of this one reflex. */
@@ -742,7 +747,13 @@ public class TestReflexUtil {
 
         List<Analysis> analysisList = analysisService.getAnalysesBySampleId(sample.getId());
 
+        Set<String> notCounted = cancelledOrRejected();
         for (Analysis analysis : analysisList) {
+            // one ordered by hand and taken off again can be added, as in
+            // testOnItsSpecimen
+            if (analysis.getParentAnalysis() == null && notCounted.contains(analysis.getStatusId())) {
+                continue;
+            }
             if (duplicateTest(newTestId, analysis, newAnalysis)) {
                 return true;
             }
@@ -751,9 +762,13 @@ public class TestReflexUtil {
         return false;
     }
 
+    /**
+     * The same test on the same sample type. Compared by id: an analysis keeps the
+     * type's name in the language of the user who saved it.
+     */
     private boolean duplicateTest(String newTestId, Analysis existingAnalysis, Analysis newAnalysis) {
-        return newTestId.equals(existingAnalysis.getTest().getId())
-                && Objects.equals(existingAnalysis.getSampleTypeName(), newAnalysis.getSampleTypeName());
+        return newTestId.equals(existingAnalysis.getTest().getId()) && Objects.equals(
+                existingAnalysis.getSampleItem().getTypeOfSampleId(), newAnalysis.getSampleItem().getTypeOfSampleId());
     }
 
     private void markSibAnalysisAsParent(List<Analysis> parentAnalysisList, String sysUserId) {

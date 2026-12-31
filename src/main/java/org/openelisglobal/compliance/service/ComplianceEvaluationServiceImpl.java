@@ -16,6 +16,7 @@ import org.openelisglobal.analysis.service.AnalysisService;
 import org.openelisglobal.analysis.valueholder.Analysis;
 import org.openelisglobal.common.services.IStatusService;
 import org.openelisglobal.common.services.StatusService.AnalysisStatus;
+import org.openelisglobal.common.util.StringUtil;
 import org.openelisglobal.compliance.service.ComplianceEvaluationResult.ParameterResult;
 import org.openelisglobal.compliance.valueholder.ComplianceStandard;
 import org.openelisglobal.compliance.valueholder.ComplianceStatus;
@@ -378,6 +379,9 @@ public class ComplianceEvaluationServiceImpl implements ComplianceEvaluationServ
             if (limits.stream().allMatch(limit -> meets(limit, rawValue))) {
                 return ComplianceStatus.COMPLIANT;
             }
+            if (limits.stream().allMatch(limit -> meets(limit, rawValue) || undecided(limit, rawValue))) {
+                return ComplianceStatus.BORDERLINE;
+            }
             return withinAdvisoryZone(advisory, rawValue) ? ComplianceStatus.BORDERLINE
                     : ComplianceStatus.NON_COMPLIANT;
         }
@@ -404,9 +408,67 @@ public class ComplianceEvaluationServiceImpl implements ComplianceEvaluationServ
             String target = limit.getValueDescriptive();
             return rawValue != null && target != null && rawValue.trim().equalsIgnoreCase(target.trim());
         }
+        if (isBelow(rawValue) || isAbove(rawValue)) {
+            return meetsWithSign(limit, rawValue);
+        }
         BigDecimal value = parseBigDecimal(rawValue);
         return value != null && limit.getThresholdType().evaluate(value, limit.getMinValue(), limit.getMaxValue(),
                 limit.getTargetValue());
+    }
+
+    /**
+     * Whether every value a result such as "<1" or ">100" stands for meets the
+     * limit. A result below something is taken as zero or more, so "<1" is within 0
+     * to 10.
+     */
+    private static boolean meetsWithSign(ComplianceThreshold limit, String rawValue) {
+        BigDecimal bound = boundOf(rawValue);
+        if (bound == null) {
+            return false;
+        }
+        BigDecimal min = limit.getMinValue();
+        BigDecimal max = limit.getMaxValue();
+        return switch (limit.getThresholdType()) {
+        case MAXIMUM -> isBelow(rawValue) && max != null && bound.compareTo(max) <= 0;
+        case MINIMUM -> isAbove(rawValue) && min != null && bound.compareTo(min) >= 0;
+        case RANGE -> isBelow(rawValue) && min != null && min.signum() <= 0 && max != null && bound.compareTo(max) <= 0;
+        default -> false;
+        };
+    }
+
+    /**
+     * Whether a result such as "<20" could be on either side of the limit, so that
+     * someone has to look at it.
+     */
+    private static boolean undecided(ComplianceThreshold limit, String rawValue) {
+        if (!isBelow(rawValue) && !isAbove(rawValue) || meetsWithSign(limit, rawValue)) {
+            return false;
+        }
+        BigDecimal bound = boundOf(rawValue);
+        if (bound == null) {
+            return false;
+        }
+        boolean exact = limit.getThresholdType() == ThresholdType.EXACT;
+        if (exact && limit.getTargetValue() == null) {
+            return false;
+        }
+        BigDecimal lowest = exact ? limit.getTargetValue() : limit.getMinValue();
+        BigDecimal highest = exact ? limit.getTargetValue() : limit.getMaxValue();
+        return isBelow(rawValue) ? lowest == null || bound.compareTo(lowest) > 0
+                : highest == null || bound.compareTo(highest) < 0;
+    }
+
+    /** The number after the sign, which may be written as a power of ten. */
+    private static BigDecimal boundOf(String rawValue) {
+        return parseBigDecimal(StringUtil.normalizeScientificNotation(rawValue.trim().substring(1)));
+    }
+
+    private static boolean isBelow(String rawValue) {
+        return rawValue != null && rawValue.trim().startsWith("<");
+    }
+
+    private static boolean isAbove(String rawValue) {
+        return rawValue != null && rawValue.trim().startsWith(">");
     }
 
     private static boolean withinAdvisoryZone(List<ComplianceThreshold> advisory, String rawValue) {

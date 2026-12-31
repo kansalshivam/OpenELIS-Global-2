@@ -325,6 +325,54 @@ public class ComplianceEvaluationServiceImplTest {
 
     // ---- No standard linked ----
 
+    private static ComplianceStatus judge(String value, ComplianceThreshold... limits) {
+        Result result = new Result();
+        result.setResultType("N");
+        result.setValue(value);
+        return ComplianceEvaluationServiceImpl.evaluateStatus(List.of(limits), result.getValue(), text -> text);
+    }
+
+    @Test
+    public void aResultBelowTheDetectionLimitMeetsAHigherMaximum() {
+        ComplianceThreshold max = threshold(ThresholdType.MAXIMUM, null, "10");
+
+        assertEquals(ComplianceStatus.COMPLIANT, judge("<1", max));
+        assertEquals(ComplianceStatus.COMPLIANT, judge("< 10", max));
+        assertEquals("written with a power of ten", ComplianceStatus.COMPLIANT, judge("<5 x 10^0", max));
+        assertEquals(ComplianceStatus.COMPLIANT, judge("<1", threshold(ThresholdType.RANGE, "0", "10")));
+    }
+
+    @Test
+    public void aResultAboveSomethingMeetsALowerMinimum() {
+        ComplianceThreshold min = threshold(ThresholdType.MINIMUM, "10", null);
+
+        assertEquals(ComplianceStatus.COMPLIANT, judge(">10", min));
+        assertEquals(ComplianceStatus.NON_COMPLIANT, judge("<10", min));
+    }
+
+    @Test
+    public void aSignThatPutsTheResultOutsideTheLimitIsNonCompliant() {
+        assertEquals(ComplianceStatus.NON_COMPLIANT, judge(">10", threshold(ThresholdType.MAXIMUM, null, "10")));
+        assertEquals(ComplianceStatus.NON_COMPLIANT, judge(">9", threshold(ThresholdType.RANGE, "6", "9")));
+        assertEquals(ComplianceStatus.NON_COMPLIANT, judge("<6", threshold(ThresholdType.RANGE, "6", "9")));
+    }
+
+    @Test
+    public void aSignThatLeavesBothSidesOpenIsBorderline() {
+        ComplianceThreshold max = threshold(ThresholdType.MAXIMUM, null, "10");
+
+        assertEquals(ComplianceStatus.BORDERLINE, judge("<20", max));
+        assertEquals(ComplianceStatus.BORDERLINE, judge(">5", max));
+        assertEquals(ComplianceStatus.BORDERLINE, judge("<7", threshold(ThresholdType.RANGE, "6", "9")));
+        assertEquals("one limit is missed for certain", ComplianceStatus.NON_COMPLIANT,
+                judge("<20", max, threshold(ThresholdType.MINIMUM, "30", null)));
+    }
+
+    @Test
+    public void aSignWithoutANumberIsStillNonCompliant() {
+        assertEquals(ComplianceStatus.NON_COMPLIANT, judge("<", threshold(ThresholdType.MAXIMUM, null, "10")));
+    }
+
     @Test
     public void noLinkedStandard_returnsNull() {
         when(sampleComplianceStandardDAO.getAllForSample("1")).thenReturn(Collections.emptyList());

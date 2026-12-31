@@ -35,6 +35,7 @@ import org.hl7.fhir.r4.model.Location;
 import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Practitioner;
+import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.ResourceType;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.Specimen;
@@ -250,35 +251,13 @@ public class LabOrderSearchProvider extends BaseQueryProvider {
             }
         }
 
-        if (task != null && !GenericValidator.isBlankOrNull(task.getOwner().getReferenceElement().getIdPart())
-                && task.getOwner().getReference().contains(ResourceType.Practitioner.toString())) {
-            try {
-                requesterPerson = localFhirClient.read() //
-                        .resource(Practitioner.class) //
-                        .withId(task.getOwner().getReferenceElement().getIdPart()) //
-                        .execute();
-                LogEvent.logDebug(this.getClass().getSimpleName(), "processRequest",
-                        "found matching requester " + requesterPerson.getIdElement().getIdPart());
-            } catch (ResourceNotFoundException e) {
-                LogEvent.logWarn(this.getClass().getSimpleName(), "processRequest", "no matching requester");
-            }
+        // The clinician who ordered comes first. The Task's owner is who fulfils the
+        // order, which for an EMR is often its own user for this lab.
+        if (serviceRequest != null) {
+            requesterPerson = readPractitioner(localFhirClient, serviceRequest.getRequester());
         }
-
-        if (requesterPerson == null && serviceRequest != null) {
-            if (!GenericValidator.isBlankOrNull(serviceRequest.getRequester().getReferenceElement().getIdPart())
-                    && serviceRequest.getRequester().getReference().contains(ResourceType.Practitioner.toString())) {
-                try {
-                    requesterPerson = localFhirClient.read() //
-                            .resource(Practitioner.class) //
-                            .withId(serviceRequest.getRequester().getReferenceElement().getIdPart()) //
-                            .execute();
-                    LogEvent.logDebug(this.getClass().getSimpleName(), "processRequest",
-                            "found matching requester " + requesterPerson.getIdElement().getIdPart());
-                } catch (ResourceNotFoundException e) {
-                    LogEvent.logWarn(this.getClass().getSimpleName(), "processRequest", "no matching requester");
-                }
-            }
-
+        if (requesterPerson == null && task != null) {
+            requesterPerson = readPractitioner(localFhirClient, task.getOwner());
         }
 
         if (specimen != null && !GenericValidator
@@ -293,6 +272,29 @@ public class LabOrderSearchProvider extends BaseQueryProvider {
             } catch (ResourceNotFoundException e) {
                 LogEvent.logWarn(this.getClass().getSimpleName(), "processRequest", "no matching collector");
             }
+        }
+    }
+
+    /**
+     * The Practitioner a reference names, or null when it names none or none is
+     * stored.
+     */
+    private Practitioner readPractitioner(IGenericClient localFhirClient, Reference reference) {
+        if (GenericValidator.isBlankOrNull(reference.getReferenceElement().getIdPart())
+                || !reference.getReference().contains(ResourceType.Practitioner.toString())) {
+            return null;
+        }
+        try {
+            Practitioner practitioner = localFhirClient.read() //
+                    .resource(Practitioner.class) //
+                    .withId(reference.getReferenceElement().getIdPart()) //
+                    .execute();
+            LogEvent.logDebug(this.getClass().getSimpleName(), "readPractitioner",
+                    "found matching requester " + practitioner.getIdElement().getIdPart());
+            return practitioner;
+        } catch (ResourceNotFoundException e) {
+            LogEvent.logWarn(this.getClass().getSimpleName(), "readPractitioner", "no matching requester");
+            return null;
         }
     }
 

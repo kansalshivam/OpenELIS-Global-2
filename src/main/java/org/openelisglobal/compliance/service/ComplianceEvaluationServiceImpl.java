@@ -426,6 +426,9 @@ public class ComplianceEvaluationServiceImpl implements ComplianceEvaluationServ
         if (bound == null) {
             return false;
         }
+        if (isNotDetected(limit, rawValue, bound)) {
+            return true;
+        }
         BigDecimal min = limit.getMinValue();
         BigDecimal max = limit.getMaxValue();
         return switch (limit.getThresholdType()) {
@@ -434,6 +437,19 @@ public class ComplianceEvaluationServiceImpl implements ComplianceEvaluationServ
         case RANGE -> isBelow(rawValue) && min != null && min.signum() <= 0 && max != null && bound.compareTo(max) <= 0;
         default -> false;
         };
+    }
+
+    /**
+     * Whether the result says "not detected" for something that must be absent: the
+     * most allowed is 0, and the result is below the detection limit or lower. A
+     * result such as "<20" with a detection limit of 2 came from a method that was
+     * not sensitive enough to tell.
+     */
+    private static boolean isNotDetected(ComplianceThreshold limit, String rawValue, BigDecimal bound) {
+        BigDecimal highest = limit.getThresholdType() == ThresholdType.EXACT ? limit.getTargetValue()
+                : limit.getMaxValue();
+        return isBelow(rawValue) && highest != null && highest.signum() == 0 && limit.getDetectionLimit() != null
+                && bound.compareTo(limit.getDetectionLimit()) <= 0;
     }
 
     /**

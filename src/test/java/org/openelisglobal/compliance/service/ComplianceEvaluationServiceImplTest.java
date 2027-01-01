@@ -369,6 +369,36 @@ public class ComplianceEvaluationServiceImplTest {
     }
 
     @Test
+    public void notDetectedMeetsALimitOfZero() {
+        for (ComplianceThreshold absent : List.of(threshold(ThresholdType.MAXIMUM, null, "0"),
+                threshold(ThresholdType.RANGE, "0", "0"), exactlyZero())) {
+            assertEquals("no detection limit to compare with", ComplianceStatus.BORDERLINE, judge("<2", absent));
+
+            absent.setDetectionLimit(new BigDecimal("2"));
+            assertEquals(ComplianceStatus.COMPLIANT, judge("0", absent));
+            assertEquals(ComplianceStatus.COMPLIANT, judge("<1", absent));
+            assertEquals(ComplianceStatus.COMPLIANT, judge("<2", absent));
+            assertEquals("the method was not sensitive enough", ComplianceStatus.BORDERLINE, judge("<20", absent));
+            assertEquals(ComplianceStatus.NON_COMPLIANT, judge("3", absent));
+            assertEquals(ComplianceStatus.NON_COMPLIANT, judge(">1", absent));
+        }
+    }
+
+    @Test
+    public void aDetectionLimitAboveTheMaximumDoesNotMakeAResultCompliant() {
+        ComplianceThreshold max = threshold(ThresholdType.MAXIMUM, null, "1");
+        max.setDetectionLimit(new BigDecimal("2"));
+
+        assertEquals(ComplianceStatus.BORDERLINE, judge("<2", max));
+    }
+
+    private ComplianceThreshold exactlyZero() {
+        ComplianceThreshold exact = threshold(ThresholdType.EXACT, null, null);
+        exact.setTargetValue(BigDecimal.ZERO);
+        return exact;
+    }
+
+    @Test
     public void aSignWithoutANumberIsStillNonCompliant() {
         assertEquals(ComplianceStatus.NON_COMPLIANT, judge("<", threshold(ThresholdType.MAXIMUM, null, "10")));
     }

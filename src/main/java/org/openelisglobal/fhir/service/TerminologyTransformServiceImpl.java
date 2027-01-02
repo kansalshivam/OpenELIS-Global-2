@@ -100,16 +100,12 @@ public class TerminologyTransformServiceImpl implements TerminologyTransformServ
             if (system == null || GenericValidator.isBlankOrNull(mapping.getCode())) {
                 continue;
             }
-            // Coding.display: the mapping's curated display name (the standard
-            // term's label, FR-69) when present; otherwise the test name.
-            String codingDisplay = GenericValidator.isBlankOrNull(mapping.getDisplayName()) ? display
-                    : mapping.getDisplayName();
             bySystem.computeIfAbsent(system, k -> new ArrayList<>()).add(new Candidate(mapping.getCode(),
-                    "SAME_AS".equalsIgnoreCase(mapping.getRelationship()), codingDisplay));
+                    "SAME_AS".equalsIgnoreCase(mapping.getRelationship()), standardDisplay(mapping.getDisplayName())));
         }
         if (!GenericValidator.isBlankOrNull(test.getLoinc())) {
             bySystem.computeIfAbsent("http://loinc.org", k -> new ArrayList<>())
-                    .add(new Candidate(test.getLoinc(), true, display));
+                    .add(new Candidate(test.getLoinc(), true, null));
         }
 
         addPrioritizedCodings(codeableConcept, bySystem);
@@ -117,6 +113,17 @@ public class TerminologyTransformServiceImpl implements TerminologyTransformServ
             codeableConcept.setText(display);
         }
         return codeableConcept;
+    }
+
+    /**
+     * Coding.display is the code system's own name for the code, so it is the
+     * mapping's curated display name (the standard term's label, FR-69) or nothing.
+     * The OpenELIS name of the test, component or answer is not that name and makes
+     * the coding invalid; it stays in CodeableConcept.text or in the OpenELIS
+     * coding.
+     */
+    private String standardDisplay(String curatedDisplayName) {
+        return GenericValidator.isBlankOrNull(curatedDisplayName) ? null : curatedDisplayName;
     }
 
     /**
@@ -152,14 +159,12 @@ public class TerminologyTransformServiceImpl implements TerminologyTransformServ
             if (system == null || GenericValidator.isBlankOrNull(mapping.getCode())) {
                 continue;
             }
-            String codingDisplay = GenericValidator.isBlankOrNull(mapping.getDisplayName()) ? display
-                    : mapping.getDisplayName();
             bySystem.computeIfAbsent(system, k -> new ArrayList<>()).add(new Candidate(mapping.getCode(),
-                    "SAME_AS".equalsIgnoreCase(mapping.getRelationship()), codingDisplay));
+                    "SAME_AS".equalsIgnoreCase(mapping.getRelationship()), standardDisplay(mapping.getDisplayName())));
         }
         if (!GenericValidator.isBlankOrNull(answer.getLoincCode())) {
             bySystem.computeIfAbsent("http://loinc.org", k -> new ArrayList<>())
-                    .add(new Candidate(answer.getLoincCode().trim(), true, display));
+                    .add(new Candidate(answer.getLoincCode().trim(), true, null));
         }
         CodeableConcept codeableConcept = new CodeableConcept();
         addPrioritizedCodings(codeableConcept, bySystem);
@@ -240,12 +245,8 @@ public class TerminologyTransformServiceImpl implements TerminologyTransformServ
             if (system == null || GenericValidator.isBlankOrNull(mapping.getCode())) {
                 continue;
             }
-            // Coding.display: the mapping's curated display name (FR-69) when
-            // present; otherwise the component's name.
-            String codingDisplay = GenericValidator.isBlankOrNull(mapping.getDisplayName()) ? label
-                    : mapping.getDisplayName();
             bySystem.computeIfAbsent(system, k -> new ArrayList<>()).add(new Candidate(mapping.getCode(),
-                    "SAME_AS".equalsIgnoreCase(mapping.getRelationship()), codingDisplay));
+                    "SAME_AS".equalsIgnoreCase(mapping.getRelationship()), standardDisplay(mapping.getDisplayName())));
         }
         addPrioritizedCodings(codeableConcept, bySystem);
         if (!component.getIsPrimary()) {

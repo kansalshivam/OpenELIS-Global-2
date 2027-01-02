@@ -843,17 +843,25 @@ public class ServiceRequestTransformServiceImpl implements ServiceRequestTransfo
                     resolvedTests.addAll(loincTests);
                 }
             }
-            if (coding.hasDisplay() && !GenericValidator.isBlankOrNull(coding.getDisplay())) {
-
-                List<Test> nameTests = testService.getTestsByName(coding.getDisplay());
-
-                if (nameTests != null && !nameTests.isEmpty()) {
-                    resolvedTests.addAll(nameTests.stream().filter(t -> "Y".equals(t.getIsActive())).toList());
-                }
+            if (!GenericValidator.isBlankOrNull(coding.getDisplay())) {
+                resolvedTests.addAll(activeTestsNamed(coding.getDisplay()));
             }
         });
 
+        // OpenELIS sends its own test name as the text, not as a coding's display, so
+        // an order from another OpenELIS is still found by name.
+        boolean named = codeableConcept.getCoding().stream()
+                .anyMatch(coding -> !GenericValidator.isBlankOrNull(coding.getDisplay()));
+        if (!named && !GenericValidator.isBlankOrNull(codeableConcept.getText())) {
+            resolvedTests.addAll(activeTestsNamed(codeableConcept.getText()));
+        }
+
         return resolvedTests.stream().collect(Collectors.collectingAndThen(
                 Collectors.toMap(Test::getId, t -> t, (a, b) -> a), m -> new ArrayList<>(m.values())));
+    }
+
+    private List<Test> activeTestsNamed(String name) {
+        List<Test> tests = testService.getTestsByName(name);
+        return tests == null ? List.of() : tests.stream().filter(t -> "Y".equals(t.getIsActive())).toList();
     }
 }

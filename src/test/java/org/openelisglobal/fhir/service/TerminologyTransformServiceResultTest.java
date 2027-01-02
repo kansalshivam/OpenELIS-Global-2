@@ -1,6 +1,7 @@
 package org.openelisglobal.fhir.service;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.openelisglobal.dataexchange.fhir.FhirConfig;
+import org.openelisglobal.localization.valueholder.Localization;
 import org.openelisglobal.testresultcomponent.valueholder.TestResultComponent;
 import org.openelisglobal.testterminology.service.TestTerminologyMappingService;
 import org.openelisglobal.testterminology.valueholder.TestTerminologyMapping;
@@ -107,6 +109,38 @@ public class TerminologyTransformServiceResultTest {
         CodeableConcept concept = service.transformResultCodeableConcept(test, null, null);
 
         assertEquals(List.of("http://loinc.org|85478-6"), codes(concept));
+    }
+
+    @Test
+    public void aCodeWithoutItsOwnDisplayNameIsSentWithoutOne() {
+        Localization name = new Localization();
+        name.setEnglish("Influenza B PCR");
+        test.setLocalizedTestName(name);
+        test.setLoinc("85478-6");
+        when(testTerminologyMappingService.getActiveByTestId(TEST_ID))
+                .thenReturn(List.of(mapping("SNOMED", "407479009", "SAME_AS", null, null),
+                        mapping("LOINC", "CT-SAME", "SAME_AS", CT, null)));
+
+        CodeableConcept concept = service.transformResultCodeableConcept(test, ct, SWAB);
+
+        assertEquals(List.of("http://snomed.info/sct|407479009", "http://loinc.org|85478-6", "http://loinc.org|CT-SAME",
+                "https://openelis.example/test_result_component|Flu B Ct"), codes(concept));
+        concept.getCoding().subList(0, 3).forEach(coding -> assertFalse(coding.getCode(), coding.hasDisplay()));
+        assertEquals("Flu B Ct", concept.getCoding().get(3).getDisplay());
+        assertEquals("Influenza B PCR", service.transformTestToCodeableConcept(test, SWAB).getText());
+    }
+
+    @Test
+    public void aCuratedDisplayNameIsSentWithItsCode() {
+        TestTerminologyMapping loinc = mapping("LOINC", "85478-6", "SAME_AS", null, null);
+        loinc.setDisplayName("Influenza virus B RNA [Presence] in Specimen by NAA with probe detection");
+        test.setLoinc("85478-6");
+        when(testTerminologyMappingService.getActiveByTestId(TEST_ID)).thenReturn(List.of(loinc));
+
+        CodeableConcept concept = service.transformTestToCodeableConcept(test, SWAB);
+
+        assertEquals(List.of("http://loinc.org|85478-6"), codes(concept));
+        assertEquals(loinc.getDisplayName(), concept.getCodingFirstRep().getDisplay());
     }
 
     private static List<String> codes(CodeableConcept concept) {
